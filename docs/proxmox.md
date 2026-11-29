@@ -90,6 +90,28 @@ Hardware: i3-13100 (4C/8T, 4.5 GHz boost) on an ASUS PRIME B760M-K, RTL8125 NIC,
   `MSR_PKG_CST_CONFIG_CONTROL`), not the iGPU (RC6 about 91% with Frigate decoding). The host is never
   idle on all cores at once (about 30% busy across 7 containers), which deep package states need.
 
+### Container CPU pinning: don't set `cores:` on CT 101 or CT 104 (2026-11-29)
+
+For a container, `cores` is a cpuset pin, not a quota ([PVE docs, CPU](https://pve.proxmox.com/pve-docs/chapter-pct.html)),
+and `pvestatd` re-spreads the pins whenever a container starts. That caused two problems here:
+
+- **Phantom CPUs in monitoring.** lxcfs lists `/proc/stat` rows up to the highest pinned host CPU.
+  The rows for CPUs a container isn't pinned to have idle counters that never move, so node_exporter
+  counted them as 100% busy. CT 104 (pinned to host CPU 4) showed 90–97% while really at about 50%, and
+  CT 101 (pinned to 1,3–5) showed 60–67% instead of about 45%. The same symptom is reported in
+  [this forum thread](https://forum.proxmox.com/threads/cpu-numbers-assigned-to-ct-container-are-no-longer-numbered-from-0.147877).
+  It started when CT 201 restarted and the pins moved.
+- **docker-prod boxed in.** Its 4 pinned CPUs ran at 40–50% while CPUs 0 and 2 idled at about 6%,
+  so nightly peaks (Music Assistant analysis) crossed Komodo's 90% CPU alert threshold. Komodo opens an
+  alert after two consecutive polls ≥ `cpu_warning` (default 90) and clears it 5 points below.
+
+Fix: `pct set 101 --delete cores` and `pct set 104 --delete cores`, then restart each (changing
+cores is not applied live). Both now see all 8 threads. Five minutes after the restarts, host, docker-prod
+and docker-tower all read 25–27%. Inside an unpinned container, `/proc/stat` is the whole host's usage,
+so Grafana and Komodo show real host load. For priority between containers use `cpuunits`; for a hard cap use
+`cpulimit` (CPU time, no pinning). The other containers (100, 102, 105, 106, 201) still have `cores`
+and are small. Unpin them too if their graphs look wrong. Config backups: `/root/{101,104}.conf.bak-2026-11-29`.
+
 ### Open (at the console)
 
 - **BIOS** (names vary by version): unused onboard devices (audio, serial) off; optionally set PL1/PL2
