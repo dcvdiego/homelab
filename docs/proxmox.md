@@ -74,16 +74,26 @@ Hardware: i3-13100 (4C/8T, 4.5 GHz boost) on an ASUS PRIME B760M-K, RTL8125 NIC,
 - `linux-cpupower` installed for `turbostat`:
   `turbostat --quiet --show Busy%,Bzy_MHz,PkgWatt,PkgTmp,Pkg%pc2,Pkg%pc6,Pkg%pc8 -i 60 -n 1`.
 
-### Open (needs physical access, in case the network drops)
+### Done (2026-11-29)
 
-- **Package C-states are 0%** (pc2/pc6/pc8). Core C-states reach C10 (`intel_idle`, MWAIT 0x60) and
-  the NVMe links have ASPM L1, but the RTL8125 has `l1_aspm=0` (r8169 leaves it off by default),
-  which is the usual blocker on Intel desktops. Test with an automatic revert, at the console:
-  `systemd-run --on-active=10min sh -c 'echo 0 > /sys/bus/pci/devices/0000:04:00.0/link/l1_aspm'`,
-  then `echo 1 > …/l1_aspm`, then watch `turbostat` and the link (`ip -s link`, `dmesg`).
-- **BIOS** (names vary by version): CPU C-states on and the package C-state limit at C10/Auto, Native ASPM +
-  PCH/DMI ASPM on, unused onboard devices (audio, serial) off. Optional: a lower PL2 (about 45–50 W instead
-  of 89 W), which cuts the heat and fan spikes at a small cost in peak speed.
+- **Package power limits**: the ASUS BIOS default was PL1 125 W / PL2 253 W. The same unit now sets
+  Intel's i3-13100 spec (PL1 60 W base power, PL2 89 W max turbo power) through
+  `/sys/class/powercap/intel-rapl:0` (MSR path only; there is no `intel-rapl-mmio` on this board; the
+  MSR is unlocked and the kernel reports 60 W as the PL1 max). This only clips heat spikes: normal
+  draw is 8–25 W. To check: `turbostat -n 1 -i 1 | grep "PKG Limit"`. Doing the same in the BIOS
+  would make it independent of the OS.
+- **NIC ASPM L1 tested, not kept.** With an automatic revert armed (`systemd-run --on-active=10min …`),
+  `echo 1 > /sys/bus/pci/devices/0000:04:00.0/link/l1_aspm` brought no link errors or loss
+  (router RTT 0.88 → 1.33 ms), but package C-states stayed at 0% and package power moved only
+  8.4 → 7.8 W (within noise). The revert ran and restored `l1_aspm=0`.
+- **Why package C-states stay at 0%:** not a BIOS limit (`pkg-cstate-limit=8 (unlimited)` in
+  `MSR_PKG_CST_CONFIG_CONTROL`), not the iGPU (RC6 about 91% with Frigate decoding). The host is never
+  idle on all cores at once (about 30% busy across 7 containers), which deep package states need.
+
+### Open (at the console)
+
+- **BIOS** (names vary by version): unused onboard devices (audio, serial) off; optionally set PL1/PL2
+  to 60/89 W there as well.
 
 ### Not doing
 
