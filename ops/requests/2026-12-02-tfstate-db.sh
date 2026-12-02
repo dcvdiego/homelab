@@ -1,6 +1,6 @@
 # tfstate (docker-compose/tfstate) on docker-prod: Postgres for Terraform's pg state backend (docs/terraform.md).
 #
-# 1. CT 101: /docker/tfstate/db (999:999, 700). Install this commit's scripts/db-dumps.sh (adds tfstate-db to
+# 1. CT 101: /docker/tfstate/db (70:70 = postgres in the alpine image, 700). Install this commit's scripts/db-dumps.sh (adds tfstate-db to
 #    the nightly dumps); the current one is kept as /docker/scripts/db-dumps.sh.bak-2026-12-02.
 # 2. Komodo: stack "tfstate" on docker-prod from git (docker-compose/tfstate, Pre Deploy =
 #    scripts/pre-deploy-backup.sh tfstate), env TFSTATE_DB_PASSWORD (generated here, never printed; the owner
@@ -16,7 +16,7 @@ PVE() { ssh -F "$OPS_SSH_CONFIG" pve "$@"; }
 
 echo "== 1. CT 101: directory, db-dumps.sh"
 if PVE 'pct exec 101 -- sh -c "set -e; mkdir -p /docker/tfstate/db; chmod 700 /docker/tfstate
-        chown 999:999 /docker/tfstate/db; chmod 700 /docker/tfstate/db; ls -ldn /docker/tfstate/db"'; then
+        chown 70:70 /docker/tfstate/db; chmod 700 /docker/tfstate/db; ls -ldn /docker/tfstate/db"'; then
   echo "dirs: ok"
 else
   echo "dirs: FAILED"; exit 1
