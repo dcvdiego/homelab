@@ -1,30 +1,10 @@
-terraform {
-  required_version = ">= 1.9.8"
-  required_providers {
-        proxmox = {
-            source = "telmate/proxmox"
-            version = ">= 2.9.12"
-        }
-  }
-}
-
-
-variable "proxmox_api_url" {
-    type = string
-}
-variable "proxmox_api_token_id" {
-    type = string
-    sensitive = true
-}
-variable "proxmox_api_token_secret" {
-    type = string
-    sensitive = true
-}
-
+# Auth: PROXMOX_VE_API_TOKEN="terraform@pve!homelab=<uuid>" in the environment, never in a variable, so
+# it can't land in state or a saved plan. The token starts with the PVEAuditor role (read-only): imports
+# and plans work, and an apply that would change a container fails at the API (docs/terraform.md).
 provider "proxmox" {
-  pm_api_url = var.proxmox_api_url
-  pm_api_token_id = var.proxmox_api_token_id
-  pm_api_token_secret = var.proxmox_api_token_secret
+  endpoint = var.proxmox_endpoint
+  insecure = true # PVE's self-signed certificate
 
-  pm_tls_insecure = true
+  # No ssh block: nothing here needs SSH or root@pam yet. Bind mounts, idmap and the raw lxc.* lines
+  # (USB/TUN/DRI passthrough) are root@pam-only, which is why containers.tf only reads them.
 }
