@@ -136,6 +136,8 @@ case "$STACK" in
     files frigate-config /docker/frigate/config 'model_cache' ;;
   nextcloud)
     pg nextcloud-db ;;
+  tfstate)
+    pg tfstate-db ;;
   zulip)
     pg zulip-database ;;
   recipes)
