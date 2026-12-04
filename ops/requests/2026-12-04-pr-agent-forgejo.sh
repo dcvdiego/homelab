@@ -8,7 +8,7 @@
 #    role caps them) and a random webhook secret, straight into a new Komodo stack "pr-agent" on
 #    docker-tower with an empty OPENCODE_GO_API_KEY. Never printed. Not deployed: the compose file
 #    refuses to start without the model key, which only the owner has.
-# 3. Repo webhook to http://192.168.1.248:3201/api/v1/gitea_webhooks (JSON, PR + PR comment + PR sync
+# 3. Repo webhook to http://pr-agent:3000/api/v1/gitea_webhooks (JSON, PR + PR comment + PR sync
 #    events), signed with the stack's secret (read from the stack env when the stack already exists).
 #    Skipped if a webhook with that URL exists. Deliveries fail until the stack is deployed; harmless.
 #
@@ -124,7 +124,7 @@ key_set = bool(envs.get("OPENCODE_GO_API_KEY", "").strip())
 
 print("== 3. Forgejo webhook")
 API = "http://192.168.1.248:3200/api/v1"
-URL = "http://192.168.1.248:3201/api/v1/gitea_webhooks"
+URL = "http://pr-agent:3000/api/v1/gitea_webhooks"   # on the forgejo-hooks network
 H = {"Authorization": f"token {os.environ['ADMIN_TOKEN']}", "Content-Type": "application/json"}
 def api(method, path, body=None):
     req = urllib.request.Request(API + path, json.dumps(body).encode() if body is not None else None, H, method=method)

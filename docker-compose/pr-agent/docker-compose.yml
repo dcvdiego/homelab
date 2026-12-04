@@ -19,13 +19,13 @@ services:
     image: pragent/pr-agent:0.51.0-gitea_app@sha256:791dd4fcfbba67cef35a042f153440f2563b8e79164c4555b026cff3e6f19ac5
     container_name: pr-agent
     restart: unless-stopped
-    ports:
-      # LAN IP only, next to Forgejo's 3200. Forgejo's webhook calls http://192.168.1.248:3201 (allowed by
-      # FORGEJO__webhook__ALLOWED_HOST_LIST in docker-compose/forgejo); unsigned requests get 401/403.
-      - "192.168.1.248:3201:3000"
+    # No published port: only reachable on the forgejo-hooks network, where Forgejo's webhook calls
+    # http://pr-agent:3000 (the only target FORGEJO__webhook__ALLOWED_HOST_LIST allows). Unsigned requests
+    # get 400/401.
+    networks: [hooks]
     environment:
       - CONFIG__GIT_PROVIDER=gitea
-      - GITEA__URL=http://192.168.1.248:3200       # API; the IP, since docker-tower resolves via 1.1.1.1
+      - GITEA__URL=http://forgejo:3000             # API, over forgejo-hooks
       - GITEA__WEB_URL=http://git.homelab.lan:3200  # links in comments
       - GITEA__PERSONAL_ACCESS_TOKEN=${PR_AGENT_FORGEJO_TOKEN:?set in the Komodo stack env}
       - GITEA__WEBHOOK_SECRET=${PR_AGENT_WEBHOOK_SECRET:?set in the Komodo stack env}
@@ -89,3 +89,8 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+
+networks:
+  hooks:
+    name: forgejo-hooks   # created by the forgejo stack; deploy that first
+    external: true
