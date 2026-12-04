@@ -10,10 +10,11 @@ credentials by design):
 It signs in with your username/password (or VIKUNJA_TOKEN if set) and, read-before-write, so it is
 safe to re-run:
 
-  * projects  Inbox (your default project), Me, Home
+  * projects  Inbox (made your default project, so app/web quick-add lands there too), Me, Home
   * Me/Home kanban: Now (limit 3) / Next / Later / Done; new tasks land in Later; Done marks done
   * labels    low-energy, focus, out-of-house, together, fun, waiting
-  * saved filters  Free time, Low energy, Real deadlines, Stale (30d+)
+  * saved filters  Free time, Low energy, Real deadlines, Stale (30d+); re-runs repair a filter
+    whose query drifted (e.g. a label deleted and recreated with a new id)
   * an API token that can only create tasks, saved to ~/.config/vikunja/{token,env} (0600) for `t`.
     It is never printed.
 
@@ -114,15 +115,29 @@ def sign_in(api):
 
 
 def ensure_projects(api):
-    projects = {p["title"].lower(): p for p in api.all("/projects")}
+    projects = {p["title"].lower(): p for p in api.all("/projects") if p["id"] > 0}
     user = api.call("GET", "/user")
-    default_id = (user.get("settings") or {}).get("default_project_id")
-    inbox = next((p for p in projects.values() if p["id"] == default_id), None) or projects.get("inbox")
-    if not inbox:
+    settings = user.get("settings") or {}
+    default_id = settings.get("default_project_id")
+    # Inbox = the project called "Inbox"; else, your current default project (say so); else create one.
+    inbox = projects.get("inbox")
+    if inbox:
+        print(f"= project Inbox (id {inbox['id']})")
+    elif default_id and (p := next((p for p in projects.values() if p["id"] == default_id), None)):
+        inbox = p
+        print(f"= project {p['title']} (your default project, used as the inbox; rename it to "
+              f"Inbox or create an Inbox project to change that)")
+    else:
         print("+ project Inbox")
         inbox = api.call("PUT", "/projects", {"title": "Inbox", "identifier": "IN"}, write=True)
-    else:
-        print(f"= project {inbox['title']} (inbox, id {inbox['id']})")
+    # Make it the default, so quick-add in the web UI and the apps lands there too (not just `t`).
+    if default_id != inbox["id"]:
+        print(f"~ default project -> {inbox['title']}")
+        if inbox["id"] == -1:
+            print("  [dry-run] would set the default once the project exists")
+        else:
+            api.call("POST", "/user/settings/general",
+                     {**settings, "default_project_id": inbox["id"]}, write=True)
     out = {"inbox": inbox}
     for title, ident, desc in PROJECTS:
         p = projects.get(title.lower())
@@ -193,20 +208,29 @@ def ensure_labels(api):
 
 
 def ensure_filters(api, label_ids):
-    existing = {p["title"] for p in api.all("/projects") if p["id"] < 0}  # saved filters show as projects < 0
+    # Saved filters show up as pseudo-projects with id = -(filter id) - 1.
+    existing = {p["title"]: -p["id"] - 1 for p in api.all("/projects") if p["id"] < -1}
     for title, desc, query in FILTERS:
         q = query
         for name, lid in label_ids.items():
             q = q.replace("{" + name + "}", str(lid))
-        if title in existing:
-            print(f"= filter {title}")
-            continue
         if "-1" not in q.split():  # validate the query unless it refers to a label not created yet
             api.call("GET", "/tasks", query={"filter": q, "per_page": 1})
-        print(f"+ filter {title}: {q}")
-        api.call("PUT", "/filters", {"title": title, "description": desc,
-                                     "filters": {"filter": q, "filter_include_nulls": False}},
-                 write=True)
+        want = {"title": title, "description": desc,
+                "filters": {"filter": q, "filter_include_nulls": False}}
+        fid = existing.get(title)
+        if fid is None:
+            print(f"+ filter {title}: {q}")
+            api.call("PUT", "/filters", want, write=True)
+            continue
+        current = api.call("GET", f"/filters/{fid}")
+        have = (current.get("filters") or {}).get("filter")
+        if have == q and current.get("description") == desc:
+            print(f"= filter {title}")
+        else:
+            # Label recreated (new id), query edited by hand, or FILTERS changed: put ours back.
+            print(f"~ filter {title}: {have!r} -> {q!r}")
+            api.call("POST", f"/filters/{fid}", {**current, **want}, write=True)
 
 
 def capture_token(api, projects):
