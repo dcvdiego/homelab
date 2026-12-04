@@ -11,6 +11,7 @@ set -euo pipefail
 
 OUT=/flash/subvols/subvol-100-disk-0/backups/pvehost   # = /docker/backups/pvehost in CT 100/101/104
 KEEP=14
+MAX_FILE=50M        # files over this in /root and /usr/local are left out and listed (one-off archives, ISOs)
 CT_ROOT=${CT_ROOT:-100000}                                         # root of the unprivileged CTs (uid map 0 -> 100000)
 STAMP=$(date +%Y%m%d-%H%M)
 TMP=$(mktemp -d /root/.pve-config-export.XXXXXX)
@@ -26,11 +27,16 @@ else
   cp /var/lib/pve-cluster/config.db "$TMP/config.db"
 fi
 
+# Large one-off files (e.g. an old 1.8 GB app backup tarball in /root) don't belong in a daily config
+# export: leave them out and say so in the journal. /etc is small and taken whole.
+find /root /usr/local -xdev -type f -size +"$MAX_FILE" ! -path '/root/.pve-config-export.*' > "$TMP/big" || true
+while IFS= read -r f; do echo "skipped (> $MAX_FILE): $f ($(du -h "$f" | cut -f1))"; done < "$TMP/big"
+
 # tar exits 1 when a file changed while read (logs, /etc/pve/.rrd): the archive is still complete
 rc=0
 tar --create --gzip --file "$OUT/.pvehost-config-$STAMP.tar.gz" \
     --warning=no-file-changed --warning=no-file-removed --one-file-system \
-    --exclude=/root/.cache --exclude='/root/.pve-config-export.*' \
+    --exclude=/root/.cache --exclude='/root/.pve-config-export.*' --exclude-from="$TMP/big" \
     /etc /etc/pve /root /usr/local -C "$TMP" config.db 2>&1 || rc=$?
 [ "$rc" -le 1 ] || { echo "tar failed (exit $rc)"; exit 1; }
 gzip -t "$OUT/.pvehost-config-$STAMP.tar.gz"
