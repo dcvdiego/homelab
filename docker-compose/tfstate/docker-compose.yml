@@ -60,6 +60,8 @@ services:
       NTFY_TOKEN: ${DRIFT_NTFY_TOKEN:-}
       NTFY_URL: http://ntfy           # over network_default: no TLS, DNS or Traefik hairpin
       NTFY_TOPIC: homelab
+      KUMA_PUSH_TOKEN: ${DRIFT_KUMA_PUSH_TOKEN:-}   # push monitor "Terraform: drift check (push)"
+      KUMA_URL: http://uptime-kuma:3001             # over network_default
       DRIFT_AT: "03:30"               # UTC
       TF_PLUGIN_CACHE_DIR: /cache
       TF_IN_AUTOMATION: "1"

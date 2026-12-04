@@ -79,6 +79,10 @@ the `Plan:` line, because Loki has no auth and a plan prints every attribute a p
 sensitive. The full plan stays in the container until the next check:
 `docker exec tfstate-drift cat /tmp/drift/plan.log`.
 
+After each nightly check it pushes to the Uptime Kuma monitor **Terraform: drift check (push)** (25 h
+heartbeat): up when the check ran (drift or not; drift itself is the ntfy alert above), down when it failed.
+No beat in 25 h means the container is gone or its loop is stuck. Test it with `… drift.sh kuma-test`.
+
 Drift means one of two things: someone changed a container outside Terraform (the RAM bump on
 docker-prod and agents would have shown here), or code was merged without `terraform apply`. Either
 update `terraform/` to match, or apply.
@@ -89,7 +93,16 @@ Credentials, set in the Komodo stack env by `ops/requests/2026-12-04-tfstate-dri
 |---|---|---|
 | `DRIFT_PVE_TOKEN` | `terraform@pve!drift` | `--privsep 1`, PVEAuditor on the **token**: read-only even after phase 2 widens the user |
 | `DRIFT_NTFY_TOKEN` | ntfy user `tfstate-drift` | write-only on `homelab` |
+| `DRIFT_KUMA_PUSH_TOKEN` | push token of the Kuma monitor | set by hand (below); same value as `KUMA_PUSH_TFSTATE_DRIFT` in the owner's `.env` |
 | `TFSTATE_DB_PASSWORD` | the stack's own DB password | reaches `tfstate-db:5432` on the stack network |
+
+The Kuma token is the one credential set by hand, because the monitor is created by
+`scripts/uptime-kuma-monitors.py` in the private repo, from the owner's `.env`:
+
+1. WSL: `echo "KUMA_PUSH_TFSTATE_DRIFT=$(openssl rand -hex 16)" >> .env`, then run the Kuma script
+   (AGENTS.md → Uptime Kuma). It creates the monitor.
+2. Komodo → Stacks → tfstate → Environment: add `DRIFT_KUMA_PUSH_TOKEN=<the same value>`, redeploy.
+3. `docker exec tfstate-drift sh /drift/drift.sh kuma-test` → `kuma: heartbeat up (test)`.
 
 Run a check now: `docker exec tfstate-drift sh /drift/drift.sh once` (exit 0/2/1/3/4 = none/drift/failed/not
 configured/another check running); test the alert path: `… drift.sh notify-test`.
