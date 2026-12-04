@@ -15,7 +15,7 @@ agents offload **logistics** (filing, linking, reminding, finding), never **thin
 | Job | Tool | Shared? |
 |---|---|---|
 | Capture | `j` / `t` in zsh (dotfiles `~/.config/zsh/capture.zsh`), Obsidian mobile, Zulip bot (phase 2) | — |
-| Know | Obsidian vault, Forgejo repo `diego/vault`, synced by LiveSync (devices) + Obsidian Git (history, agents) | **No**, personal |
+| Know | Obsidian vault, synced by LiveSync; from phase 3 a server-side copy committed to Forgejo `diego/vault` for agents and history | **No**, personal |
 | Do | Vikunja `tasks.$DOMAIN`: projects Inbox / Me / Home; board Now (≤3) / Next / Later / Done | Home may be shared (phase 2) |
 | Decide together | Zulip `#home`, one topic per project | **Yes**, the shared space |
 | Later pile | Karakeep (phase 2) | — |
@@ -28,7 +28,7 @@ agents offload **logistics** (filing, linking, reminding, finding), never **thin
 1. **Capture & do** (this): vault skeleton, Vikunja board/labels/filters, `j`/`t`.
 2. **Partner & links**: Zulip `#home` + capture bot, Karakeep stack, Vikunja → Zulip, Reddit → Karakeep,
    tab and Watch Later import.
-3. **Agent loop & paperwork**: nightly proposals into `00 Inbox/_proposals.md`, Saturday digest,
+3. **Agent loop & paperwork**: server-side vault copy + Forgejo history, nightly proposals into `00 Inbox/_proposals.md`, Saturday digest,
    Paperless-ngx, HA context reminders.
 4. Optional: Hermes as a Zulip-DM front end (read-only vault, proposals only).
 
