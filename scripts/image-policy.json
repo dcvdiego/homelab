@@ -297,6 +297,9 @@
     "alpine": {
       "link": "https://alpinelinux.org/releases/"
     },
+    "hashicorp/terraform": {
+      "github": "hashicorp/terraform"
+    },
     "ghcr.io/rustic-rs/rustic": [
       {
         "changelog": "https://raw.githubusercontent.com/rustic-rs/docs/main/src/breaking_changes.md",

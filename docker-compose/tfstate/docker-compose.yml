@@ -1,4 +1,5 @@
-# tfstate: Postgres for Terraform's "pg" state backend (terraform/, docs/terraform.md). Deploy on docker-prod.
+# tfstate: Postgres for Terraform's "pg" state backend, and the nightly drift check (terraform/,
+# docs/terraform.md). Deploy on docker-prod.
 #
 # Holds Terraform state, which can contain secrets: never expose it beyond the LAN, and keep it out of
 # git. Covered by the nightly dumps (scripts/db-dumps.sh) and the Komodo pre-deploy backup.
@@ -35,3 +36,47 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # Nightly `terraform plan` against pvehost; ntfy alert on drift or failure (drift.sh). Read-only:
+  # its own PVE token terraform@pve!drift (privilege-separated, PVEAuditor on the token), its own
+  # write-only ntfy user. Both are set in the Komodo stack env by ops/requests/2026-12-04-tfstate-drift.sh;
+  # until then the defaults below are empty and the check skips (the stack still deploys).
+  drift:
+    image: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
+    container_name: tfstate-drift
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/drift/drift.sh"]
+    command: ["loop"]
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./drift.sh:/drift/drift.sh:ro
+      - drift_plugins:/cache          # provider downloads, kept between nights
+    environment:
+      PG_CONN_STR: postgres://postgres@tfstate-db:5432/tfstate?sslmode=disable
+      PGPASSWORD: ${TFSTATE_DB_PASSWORD:?set in the Komodo stack env}
+      PROXMOX_VE_API_TOKEN: ${DRIFT_PVE_TOKEN:-}
+      NTFY_TOKEN: ${DRIFT_NTFY_TOKEN:-}
+      NTFY_URL: http://ntfy           # over network_default: no TLS, DNS or Traefik hairpin
+      NTFY_TOPIC: homelab
+      DRIFT_AT: "03:30"               # UTC
+      TF_PLUGIN_CACHE_DIR: /cache
+      TF_IN_AUTOMATION: "1"
+    networks: [default, network_default]
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  drift_plugins:
+
+networks:
+  network_default:
+    name: network_default
+    external: true
