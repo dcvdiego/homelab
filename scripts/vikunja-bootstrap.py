@@ -15,8 +15,8 @@ safe to re-run:
   * labels    low-energy, focus, out-of-house, together, fun, waiting
   * saved filters  Free time, Low energy, Real deadlines, Stale (30d+); re-runs repair a filter
     whose query drifted (e.g. a label deleted and recreated with a new id)
-  * an API token that can only create tasks, saved to ~/.config/vikunja/{token,env} (0600) for `t`.
-    It is never printed.
+  * for `t`: ~/.config/vikunja/env (project ids; rewritten whenever missing or stale) and
+    ~/.config/vikunja/token, an API token that can only create tasks (created once, 0600, never printed)
 
 Undo: delete the projects/labels/filters in the web UI, the token under Settings → API tokens, and
 ~/.config/vikunja.
@@ -233,10 +233,35 @@ def ensure_filters(api, label_ids):
             api.call("POST", f"/filters/{fid}", {**current, **want}, write=True)
 
 
-def capture_token(api, projects):
+def write_private(path, content):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(content)
+
+
+def capture_config(api, projects):
+    """~/.config/vikunja/env (project ids, no secret): rewritten whenever missing or stale.
+    ~/.config/vikunja/token: created once; delete it (and the token in Vikunja) to make a new one."""
     cfg = pathlib.Path.home() / ".config" / "vikunja"
-    if (cfg / "token").exists():
-        print(f"= capture token already in {cfg} (delete that folder and the token in Vikunja to redo)")
+    env = (f"VIKUNJA_URL={api.base[:-len('/api/v1')]}\n"
+           f"VIKUNJA_INBOX={projects['inbox']['id']}\n"
+           f"VIKUNJA_ME={projects['me']['id']}\n"
+           f"VIKUNJA_HOME={projects['home']['id']}\n")
+    if not api.dry:
+        cfg.mkdir(parents=True, exist_ok=True)
+        os.chmod(cfg, 0o700)
+    env_path = cfg / "env"
+    if env_path.exists() and env_path.read_text() == env:
+        print(f"= {env_path}")
+    elif api.dry or any(p["id"] == -1 for p in projects.values()):
+        print(f"  [dry-run] would write {env_path}")
+    else:
+        print(f"{'~' if env_path.exists() else '+'} {env_path} (project ids for `t`)")
+        write_private(env_path, env)
+
+    tok_path = cfg / "token"
+    if tok_path.exists():
+        print(f"= {tok_path} (delete it and the token in Vikunja to make a new one)")
         return
     routes = api.call("GET", "/routes") or {}
     # Find the permission that allows PUT /projects/{id}/tasks (task creation).
@@ -248,7 +273,7 @@ def capture_token(api, projects):
                 perm = (group, name)
     if not perm:
         print("! couldn't find the task-create permission in /routes; create a token by hand "
-              "(Settings → API tokens, tasks: create) and put it in ~/.config/vikunja/token")
+              f"(Settings → API tokens, tasks: create) and put it in {tok_path}")
         return
     expires = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=730)).strftime("%Y-%m-%dT%H:%M:%SZ")
     print(f"+ API token 'capture (t)' with only {perm[0]}.{perm[1]}, expires {expires[:10]}")
@@ -256,27 +281,15 @@ def capture_token(api, projects):
                                       "permissions": {perm[0]: [perm[1]]}}, write=True)
     if api.dry:
         return
-    cfg.mkdir(parents=True, exist_ok=True)
-    os.chmod(cfg, 0o700)
-    for name, content in (
-        ("token", tok["token"] + "\n"),
-        ("env", f"VIKUNJA_URL={api.base[:-len('/api/v1')]}\n"
-                f"VIKUNJA_INBOX={projects['inbox']['id']}\n"
-                f"VIKUNJA_ME={projects['me']['id']}\n"
-                f"VIKUNJA_HOME={projects['home']['id']}\n"),
-    ):
-        path = cfg / name
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(content)
-    print(f"  wrote {cfg}/token and {cfg}/env (0600)")
+    write_private(tok_path, tok["token"] + "\n")
+    print(f"  wrote {tok_path} (0600, not printed)")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--url", default=default_url(), help="default: VIKUNJA_URL, or tasks.$DOMAIN from site.env")
     ap.add_argument("--dry-run", action="store_true", help="read only; print what would change")
-    ap.add_argument("--no-token", action="store_true", help="skip creating the `t` capture token")
+    ap.add_argument("--no-token", action="store_true", help="skip the `t` capture config (token and env)")
     args = ap.parse_args()
     if not args.url:
         ap.error("no URL: pass --url, set VIKUNJA_URL, or create site.env with DOMAIN=")
@@ -290,7 +303,7 @@ def main():
     label_ids = ensure_labels(api)
     ensure_filters(api, label_ids)
     if not args.no_token:
-        capture_token(api, projects)
+        capture_config(api, projects)
     print("done" + (" (dry run, nothing changed)" if args.dry_run else ""))
 
 
