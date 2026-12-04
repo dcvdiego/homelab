@@ -12,6 +12,9 @@
 #    Warpgate SSH channel, so the session recording on CT 106 holds them (as for every earlier token request).
 # 5. From inside tfstate-drift: a test notification, then one check now (expected: no drift).
 #
+# Re-run (run 47408608721 died in step 3 on the runner's Python 3.10: backslash in an f-string): Actions ->
+# apply -> Run workflow, request = this file. Steps 2 and 3 replace the tokens the failed run left behind.
+#
 # Undo: delete DRIFT_PVE_TOKEN and DRIFT_NTFY_TOKEN from the stack env in Komodo and redeploy (the check then
 # skips); on pvehost `pveum user token remove terraform@pve drift`; CT 101
 # `docker exec ntfy ntfy user del tfstate-drift`. To drop the service, remove it from the compose file.
@@ -52,6 +55,10 @@ else
 fi
 pct exec 101 -- docker exec ntfy ntfy access tfstate-drift homelab wo >/dev/null
 echo "access: tfstate-drift write-only on homelab" >&2
+# Tokens from an earlier run whose value never reached the stack env (only that case gets here)
+for t in $(pct exec 101 -- docker exec ntfy ntfy token list tfstate-drift 2>&1 | grep -oE 'tk_[A-Za-z0-9]+'); do
+  pct exec 101 -- docker exec ntfy ntfy token remove tfstate-drift "$t" >/dev/null 2>&1 && echo "removed: an earlier unused token" >&2
+done
 pct exec 101 -- docker exec ntfy ntfy token add tfstate-drift 2>&1 | grep -oE 'tk_[A-Za-z0-9]+' | head -n 1
 SH
 )
@@ -68,7 +75,7 @@ case " $have " in
     PVE 'pveum user token remove terraform@pve drift >/dev/null 2>&1 && echo "removed: previous drift token (secret unknown)" || true'
     json=$(PVE 'pveum user token add terraform@pve drift --privsep 1 --comment "nightly drift check (tfstate stack)" --output-format json') \
       || { echo "pveum token add: FAILED"; exit 1; }
-    PVE_TOK=$(printf '%s' "$json" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(f"{d[\"full-tokenid\"]}={d[\"value\"]}")') \
+    PVE_TOK=$(printf '%s' "$json" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["full-tokenid"] + "=" + d["value"])') \
       || { echo "pveum token add: unexpected output"; exit 1; }
     unset json
     PVE "pveum acl modify / --tokens 'terraform@pve!drift' --roles PVEAuditor" || { echo "token ACL: FAILED"; exit 1; }
