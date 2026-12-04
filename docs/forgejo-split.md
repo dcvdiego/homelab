@@ -13,6 +13,7 @@ the private repo (`docs/forgejo-split.md` there), not here.
 | Users | `diego` (admin), `homelabsito` (agents: write, can't push or merge `main`), `renovate-bot` | Created by `ops/requests/2026-11-14-forgejo.sh`. |
 | Runner | `forgejo-runner` in the same stack | Registered to `diego/homelab-private` only, label `homelab-private-ci`, host executor: jobs run in the container, which has **no Docker socket and no secrets**. CI only (image policy check on PRs). |
 | Renovate | its own Komodo stack (Phase 3) | Not a runner job: its token stays in Komodo, not in Forgejo. Scheduled for Saturdays like the Mend app here. One Renovate per platform: the Mend GitHub app keeps serving this repo. |
+| PR-Agent | `docker-compose/pr-agent` on docker-tower, no published port | Webhook server, not a runner job. Forgejo posts PR, push and comment events (signed); it reviews as `pr-agent-bot`, a **read** collaborator (comments and reviews, can't push). Model key, bot token and webhook secret in the Komodo stack env. It shares the `forgejo-hooks` Docker network with Forgejo, whose webhooks may only call `pr-agent:3000` (`FORGEJO__webhook__ALLOWED_HOST_LIST`). Set up by `ops/requests/2026-12-04-pr-agent-forgejo.sh`. |
 | Deploys | Komodo UI | After merging in Forgejo, deploy the stack in Komodo (the stack shows the new commit). |
 | Backups | Komodo pre-deploy (`scripts/pre-deploy-backup.sh forgejo`), vzdump of CT 104, and a **push mirror** of `homelab-private` to a private GitHub repo | Forgejo must not be the only copy of that code. The GitHub mirror is a backup, never the working copy. |
 
@@ -30,8 +31,9 @@ So Forgejo stores no deploy secrets at all:
 - **No apply workflow.** You merge in Forgejo and deploy from the Komodo UI, which is already how you
   deploy ops stacks. The approval step is the same one tap, in Komodo instead of GitHub Mobile.
 - **Renovate runs outside Forgejo Actions** (a Komodo stack with its token in the stack env).
-- **No PR-Agent on the private repo.** Its job needs a model API key and would process untrusted PR
-  text on the same runner. If it's wanted later, it gets its own runner and its own repo-scoped key.
+- **PR-Agent runs outside Forgejo Actions too** (since 2026-12-04): as a job it would need the model
+  key as a Forgejo secret, on the runner agents' branches use. Instead it's PR-Agent's Gitea webhook
+  server, a Komodo stack with the key in the stack env. Forgejo only sends it signed events.
 - The runner then has nothing to steal. It uses the host executor because the docker executor needs
   the Docker socket, which means root on docker-tower, the host that also runs Komodo Core.
 

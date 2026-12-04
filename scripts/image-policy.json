@@ -267,6 +267,9 @@
     "ghcr.io/renovatebot/renovate": {
       "github": "renovatebot/renovate"
     },
+    "pragent/pr-agent": {
+      "github": "The-PR-Agent/pr-agent"
+    },
     "ghcr.io/windmill-labs/windmill": {
       "github": "windmill-labs/windmill"
     },

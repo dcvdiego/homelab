@@ -89,6 +89,7 @@ Design and history: [forgejo-split.md](forgejo-split.md).
 | Komodo's git account: `homelabsito`, `read:repository` only | Komodo can read the repo, not change it |
 | Renovate: its own Komodo stack, `renovate-bot` token in the stack env | Its token never reaches Forgejo or a workflow |
 | Push mirror to a private GitHub repo | Forgejo isn't the only copy |
+| PR-Agent: webhook server in its own Komodo stack, `pr-agent-bot` read collaborator, model key in the stack env | Reviews without a secret in Forgejo; PR text reaches the model but can't change its settings (no repo settings file), and the bot can't push. Worst case is a misleading comment |
 
 **What's left:** Forgejo is plain HTTP on the LAN, so tokens cross it unencrypted (accepted: LAN
 only, the same trust as the rest of the LAN APIs). Forgejo's admin account `diego` should have 2FA on.

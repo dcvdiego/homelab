@@ -27,6 +27,9 @@ services:
       - FORGEJO__service__REQUIRE_SIGNIN_VIEW=true
       - FORGEJO__repository__FORCE_PRIVATE=true
       - FORGEJO__actions__ENABLED=true
+      # Webhooks may only call the pr-agent stack, by name and port on the forgejo-hooks network below
+      # (Forgejo matches host:port patterns). The default ("external") blocks every private address.
+      - FORGEJO__webhook__ALLOWED_HOST_LIST=pr-agent:3000
       - FORGEJO__log__LEVEL=Info
     volumes:
       - /docker/forgejo/data:/var/lib/gitea
@@ -35,6 +38,7 @@ services:
       # LAN IP only, like the network stack's HOST_IP binding (3000 is already published on this host).
       # Everything else reaches it at 192.168.1.248:3200 or, inside the stack, forgejo:3000.
       - "192.168.1.248:3200:3000"
+    networks: [default, hooks]
     healthcheck:
       test: ["CMD-SHELL", "wget -q --tries=1 -O /dev/null http://localhost:3000/api/healthz || exit 1"]
       interval: 60s
@@ -60,3 +64,9 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+
+networks:
+  # Shared with the pr-agent stack (it joins as external): Forgejo sends it webhooks as pr-agent:3000 and
+  # it calls the API as forgejo:3000, so neither needs another LAN port. Created by this stack.
+  hooks:
+    name: forgejo-hooks
