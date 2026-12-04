@@ -5,7 +5,18 @@ Obsidian will be installed with both LiveSync and Git, Vim motions are also avai
 I will be testing a push now, after having to enable personal access tokens to be able to push using my work laptop CLI rather than GitHub desktop.
 
 ## Obsidian config
-Coming soon
+The vault layout and the rules agents follow are in the vault itself (`AGENTS.md`, `Home.md`); how
+it fits with Vikunja, Zulip and the rest is in [productivity.md](productivity.md).
+
+- **Repo:** Forgejo `diego/vault` (private), `homelabsito` as collaborator so agents can read it and,
+  from phase 3, commit proposals.
+- **Sync:** LiveSync keeps devices in step; **Obsidian Git on one desktop only** commits and pushes
+  every few minutes (history, and the copy agents read). Never enable Git on the phone.
+- **LiveSync must not sync `.git`:** keep *hidden file sync* off, or add `\.git/` to its ignore
+  patterns, or the repo gets pushed through CouchDB.
+- Settings: new notes → `00 Inbox`, templates → `System/Templates`, daily notes →
+  `Calendar/Daily` with template `System/Templates/daily`, Bases core plugin on (for
+  `Efforts/Efforts.base`), Vim mode on.
 ## CouchDB (LiveSync server)
 Stack `docker-compose/notes`, container `obsidian-livesync` on docker-prod, `https://notesdb.$DOMAIN`.
 
