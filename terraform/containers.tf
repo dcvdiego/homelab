@@ -1,4 +1,4 @@
-# The LXCs on pvehost, as `pct config <vmid>` showed them on 2026-12-02.
+# The LXCs on pvehost, as `pct config <vmid>` showed them on 2026-12-02 (memory of 101/102 re-read 2026-12-04).
 #
 # Phase 1 (this file): adopt, don't change. Every container has prevent_destroy, and the parts this
 # provider can't safely manage yet are declared for documentation but listed in ignore_changes:
@@ -31,7 +31,7 @@ locals {
 
     docker-prod = {
       vm_id       = 101
-      memory      = 20480
+      memory      = 32768
       swap        = 0
       rootfs_size = 128
       ipv4        = "192.168.1.224/24"
@@ -51,7 +51,7 @@ locals {
       vm_id       = 102
       description = "AI agents box: herdr + collie + codexbar (repurposed from docker-dev)\n"
       cores       = 4
-      memory      = 5120
+      memory      = 8192
       swap        = 2048
       rootfs_size = 32
       ipv4        = "192.168.1.226/24"
@@ -89,8 +89,7 @@ locals {
       vm_id       = 106
       description = "Warpgate SSH gateway: agents reach hosts only through it, root sessions need approval (homelab docs/agent-access.md)\n"
       tags        = ["agents"]
-      cores       = 1
-      memory      = 512
+      memory      = 512 # cores: 1, which the provider reads back as no cpu block
       swap        = 256
       rootfs_size = 4
       ipv4        = "192.168.1.227/24"
@@ -100,15 +99,16 @@ locals {
     }
 
     jellyfin = {
-      vm_id       = 201
-      tags        = ["proxmox-helper-scripts"]
-      cores       = 2
-      memory      = 2048
-      swap        = 0
-      rootfs_size = 32
-      ipv4        = "192.168.1.174/24"
-      firewall    = false
-      startup     = { order = 5 }
+      vm_id        = 201
+      tags         = ["proxmox-helper-scripts"]
+      unprivileged = false # privileged: a helper-script install with raw device access (lxc.cgroup2.devices.allow: a)
+      cores        = 2
+      memory       = 2048
+      swap         = 0
+      rootfs_size  = 32
+      ipv4         = "192.168.1.174/24"
+      firewall     = false
+      startup      = { order = 5 }
       mount_points = [
         { volume = "data:100/vm-100-disk-0.raw", path = "/data", size = "14000G", backup = false },
       ]
@@ -138,8 +138,18 @@ resource "proxmox_virtual_environment_container" "ct" {
     }
   }
 
-  cpu {
-    cores = try(each.value.cores, null) # unset on 101 and 104: all host cores
+  # Only with cores > 1: unset (101, 104: all host cores) and 1 (106) both read back as no cpu block
+  dynamic "cpu" {
+    for_each = try(each.value.cores, 1) > 1 ? [each.value.cores] : []
+    content {
+      cores = cpu.value
+    }
+  }
+
+  console {
+    enabled   = true
+    type      = "tty"
+    tty_count = 2
   }
 
   memory {
@@ -212,6 +222,9 @@ resource "proxmox_virtual_environment_container" "ct" {
       mount_point,
       device_passthrough,
       operating_system,
+      # Import doesn't record these; they exist only in Terraform's state, never in Proxmox
+      vm_id,
+      timeout_start,
     ]
   }
 }
