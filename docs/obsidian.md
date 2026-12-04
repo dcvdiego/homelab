@@ -5,7 +5,20 @@ Obsidian will be installed with both LiveSync and Git, Vim motions are also avai
 I will be testing a push now, after having to enable personal access tokens to be able to push using my work laptop CLI rather than GitHub desktop.
 
 ## Obsidian config
-Coming soon
+The vault layout and the rules agents follow are in the vault itself (`AGENTS.md`, `Home.md`); how
+it fits with Vikunja, Zulip and the rest is in [productivity.md](productivity.md).
+
+- **Sync:** LiveSync only, on every device. No Obsidian Git plugin anywhere.
+- **Server copy (phase 3):** a headless LiveSync client on the server (candidates:
+  `ghcr.io/vrtmrz/livesync-cli`, `obsidian-livesync-headless`; untested) keeps a plain-Markdown
+  copy of the vault, and a scheduled job commits it to a private Forgejo repo `diego/vault`. That
+  gives agents files to read, and history/undo for anything they write. If LiveSync end-to-end
+  encryption is on, that client needs the passphrase as a server-side secret.
+- **Why Forgejo, not GitHub:** the vault holds health/money/ID notes; it stays on own hardware and
+  in the rustic off-site backups, and `homelabsito` already has access there.
+- Settings: new notes → `00 Inbox`, templates → `System/Templates`, daily notes →
+  `Calendar/Daily` with template `System/Templates/daily`, Bases core plugin on (for
+  `Efforts/Efforts.base`), Vim mode on.
 ## CouchDB (LiveSync server)
 Stack `docker-compose/notes`, container `obsidian-livesync` on docker-prod, `https://notesdb.$DOMAIN`.
 
