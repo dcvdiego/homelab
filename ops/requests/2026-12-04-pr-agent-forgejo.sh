@@ -151,10 +151,23 @@ hook = {"active": True, "branch_filter": "*",
         "config": {"url": URL, "content_type": "json", "http_method": "post",
                    "secret": envs["PR_AGENT_WEBHOOK_SECRET"].strip()}}
 old = [x for x in hooks or [] if (x.get("config") or {}).get("url") == URL]
-others = len(hooks or []) - len(old)   # count only: a hook URL can hold a token
+# ALLOWED_HOST_LIST is instance-wide: count every other webhook Forgejo has (all repos, plus system and
+# default hooks); counts only, a hook URL can hold a token
+others = len(hooks or []) - len(old)
+st, repos = api("GET", "/repos/search?limit=50")
+for r in ((repos or {}).get("data") or []) if st == 200 else []:
+    if r.get("full_name") != "diego/homelab-private":
+        st2, h2 = api("GET", f"/repos/{r['full_name']}/hooks")
+        others += len(h2 or []) if st2 == 200 else 0
+st3, sys_hooks = api("GET", "/admin/hooks?type=all")
+others += len(sys_hooks or []) if st3 == 200 else 0
+if st != 200 or st3 != 200:
+    print(f"WARNING: could not list every webhook (repos {st}, system {st3}); check Site administration -> Webhooks")
 if others:
-    print(f"WARNING: {others} other webhook(s) on the repo: FORGEJO__webhook__ALLOWED_HOST_LIST=pr-agent:3000 "
-          "now blocks them; check repo Settings -> Webhooks")
+    print(f"WARNING: {others} other webhook(s) on this Forgejo: FORGEJO__webhook__ALLOWED_HOST_LIST=pr-agent:3000 "
+          "now blocks them; check each repo's Settings -> Webhooks and Site administration -> Webhooks")
+else:
+    print("other webhooks on this Forgejo: none")
 if old:
     st, h = api("PATCH", f"/repos/diego/homelab-private/hooks/{old[0]['id']}", hook)
     print(f"webhook: {'updated (secret set from the stack env)' if st == 200 else f'update FAILED ({st})'}")
