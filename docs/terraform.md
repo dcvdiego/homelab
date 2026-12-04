@@ -91,8 +91,8 @@ Credentials, set in the Komodo stack env by `ops/requests/2026-12-04-tfstate-dri
 | `DRIFT_NTFY_TOKEN` | ntfy user `tfstate-drift` | write-only on `homelab` |
 | `TFSTATE_DB_PASSWORD` | the stack's own DB password | reaches `tfstate-db:5432` on the stack network |
 
-Run a check now: `docker exec tfstate-drift sh /drift/drift.sh once` (exit 0/2/1/3 = none/drift/failed/not
-configured); test the alert path: `… drift.sh notify-test`.
+Run a check now: `docker exec tfstate-drift sh /drift/drift.sh once` (exit 0/2/1/3/4 = none/drift/failed/not
+configured/another check running); test the alert path: `… drift.sh notify-test`.
 
 Keep the image's Terraform (`hashicorp/terraform` in the compose file, bumped by Renovate's weekly batch)
 at or above the one on WSL: an older binary refuses state written by a newer one, and the check reports

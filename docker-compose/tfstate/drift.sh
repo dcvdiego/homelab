@@ -8,7 +8,8 @@
 # stays in the container: `docker exec tfstate-drift cat /tmp/drift/plan.log` (replaced by the next check).
 #
 # Usage: drift.sh [loop|once|notify-test]   (loop: once a day at $DRIFT_AT UTC; the image has no tzdata)
-# Exit codes of `once`: 0 no drift, 2 drift, 1 check failed, 3 not configured.
+# Exit codes of `once`: 0 no drift, 2 drift, 1 check failed, 3 not configured, 4 another check running.
+# notify-test exits 1 when the push doesn't get a 200.
 set -u
 
 REPO=${DRIFT_REPO:-https://github.com/dcvdiego/homelab}
@@ -31,7 +32,7 @@ notify() {
            | nc -w 20 "$host" "$port" 2>/dev/null | head -n 1 | tr -d '\r')
   case $status in
     "HTTP/1."?" 200"*) ;;
-    *) log "ntfy: push failed ($1): ${status:-no response}" ;;
+    *) log "ntfy: push failed ($1): ${status:-no response}"; return 1 ;;
   esac
 }
 
@@ -76,10 +77,16 @@ Full plan: docker exec tfstate-drift cat $W/plan.log"
   return "$rc"
 }
 
+# One check at a time: a manual `once` and the nightly run share $W. flock is released when the process
+# dies, so a killed run can't leave a stale lock.
+run_check() {
+  ( flock -n 9 || { log "another check is running: skipped"; exit 4; }; check ) 9>"$W.lock"
+}
+
 case "${1:-loop}" in
-  once) check; exit $? ;;
+  once) run_check; exit $? ;;
   notify-test) notify "Terraform drift check ready" "white_check_mark" "low" \
-                 "Nightly at $AT UTC from the tfstate stack. Alerts here on drift or when the check fails."; exit 0 ;;
+                 "Nightly at $AT UTC from the tfstate stack. Alerts here on drift or when the check fails."; exit $? ;;
   loop)
     log "daily at $AT UTC (repo $REPO)"
     [ -n "${PROXMOX_VE_API_TOKEN:-}" ] || log "WARNING: PROXMOX_VE_API_TOKEN empty: checks will be skipped until it is set"
@@ -88,7 +95,7 @@ case "${1:-loop}" in
     while :; do
       if [ "$(date -u +%H:%M)" = "$AT" ] && [ "$last" != "$(date -u +%F)" ]; then
         last=$(date -u +%F)
-        check; log "check finished (exit $?)"
+        run_check; log "check finished (exit $?)"
       fi
       sleep 30
     done

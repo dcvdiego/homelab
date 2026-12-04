@@ -133,7 +133,11 @@ for _ in $(seq 1 24); do
   sleep 5
 done
 [ "$up" = yes ] || { echo "tfstate-drift: not running"; PVE 'pct exec 101 -- docker ps -a --filter name=tfstate --format "{{.Names}}: {{.Status}}"'; exit 1; }
-PVE 'pct exec 101 -- docker exec tfstate-drift sh /drift/drift.sh notify-test' && echo "ntfy: test notification sent (check the phone)"
+if PVE 'pct exec 101 -- docker exec tfstate-drift sh /drift/drift.sh notify-test'; then
+  echo "ntfy: test notification accepted (200; check the phone)"
+else
+  echo "ntfy: test notification FAILED (see the line above; drift alerts would not arrive)"; exit 1
+fi
 PVE 'pct exec 101 -- docker exec tfstate-drift sh /drift/drift.sh once' > /tmp/drift-first.log 2>&1
 rc=$?
 grep -E 'drift: |^Plan:|No changes|Error' /tmp/drift-first.log | head -n 20
