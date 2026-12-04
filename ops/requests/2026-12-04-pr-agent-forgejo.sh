@@ -111,15 +111,22 @@ if tok:
               "git_provider": "github.com", "git_https": True, "repo": "dcvdiego/homelab", "branch": "main",
               "run_directory": RUN_DIR, "file_paths": ["docker-compose.yml"],
               "env_file_path": ".env", "environment": env, "auto_pull": False, "webhook_enabled": False, "send_alerts": True}
-    komodo("write", "CreateStack", {"name": NAME, "config": config})
+    try:
+        komodo("write", "CreateStack", {"name": NAME, "config": config})
+    except Exception as e:  # the token already exists in Forgejo: say so instead of a bare traceback
+        sys.exit(f"komodo: CreateStack failed ({e.__class__.__name__} {getattr(e, 'code', '')}); stack not "
+                 "created. Delete pr-agent-bot's token 'pr-agent' in Forgejo before rerunning")
 
-got = komodo("read", "GetStack", {"stack": NAME})["config"]
+got = (komodo("read", "GetStack", {"stack": NAME}) or {}).get("config") or {}
 envs = dict(l.split("=", 1) for l in (got.get("environment") or "").splitlines() if "=" in l)
 bad = [k for k in ("PR_AGENT_FORGEJO_TOKEN", "PR_AGENT_WEBHOOK_SECRET") if not envs.get(k, "").strip()]
 if (got.get("run_directory") or "").strip() != RUN_DIR:
     bad.append(f"run_directory={got.get('run_directory')!r}")
 print(f"komodo: stack '{NAME}' {'created' if tok else 'exists'}, read-back: {'ok' if not bad else 'DIFFERS: ' + ', '.join(bad)}")
 if bad:
+    if tok:
+        print("the stack did not read back: delete pr-agent-bot's token 'pr-agent' in Forgejo (and the stack, "
+              "if it exists) before rerunning")
     sys.exit(1)
 key_set = bool(envs.get("OPENCODE_GO_API_KEY", "").strip())
 
