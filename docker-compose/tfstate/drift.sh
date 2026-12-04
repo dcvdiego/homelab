@@ -1,0 +1,87 @@
+#!/bin/sh
+# Nightly Terraform drift check: the tfstate stack's "drift" service (docs/terraform.md -> Drift).
+#
+# Clones main, runs `terraform plan -detailed-exitcode` against pvehost with a read-only token, and
+# pushes to ntfy when the plan isn't empty (exit 2: someone changed a container in the Proxmox UI, or
+# merged code that was never applied) or when the check itself fails. The full plan goes to stdout,
+# so it is in `docker logs tfstate-drift` and in Loki ({container="tfstate-drift"}).
+#
+# Usage: drift.sh [loop|once|notify-test]   (loop: once a day at $DRIFT_AT UTC; the image has no tzdata)
+# Exit codes of `once`: 0 no drift, 2 drift, 1 check failed, 3 not configured.
+set -u
+
+REPO=${DRIFT_REPO:-https://github.com/dcvdiego/homelab}
+AT=${DRIFT_AT:-03:30}
+W=/tmp/drift
+
+log() { echo "$(date -u '+%F %T') drift: $*"; }
+
+# notify <title> <tags> <priority> <body>
+notify() {
+  if [ -z "${NTFY_TOKEN:-}" ]; then log "ntfy: no token, not sent: $1"; return 0; fi
+  wget -q -O /dev/null -T 20 \
+    --header "Authorization: Bearer $NTFY_TOKEN" --header "Title: $1" \
+    --header "Tags: $2" --header "Priority: $3" \
+    --post-data "$4" "${NTFY_URL:-http://ntfy}/${NTFY_TOPIC:-homelab}" \
+    || log "ntfy: push failed ($1)"
+}
+
+fail() {
+  log "FAILED: $1"
+  notify "Terraform drift check failed" "x" "default" "$1
+$2
+Logs: docker logs tfstate-drift"
+}
+
+check() {
+  if [ -z "${PROXMOX_VE_API_TOKEN:-}" ] || [ -z "${PGPASSWORD:-}" ]; then
+    log "not configured (PROXMOX_VE_API_TOKEN or PGPASSWORD empty): skipped"
+    return 3
+  fi
+  cd / && rm -rf "$W" && mkdir -p "$W" || return 1
+  if ! git clone -q --depth 1 "$REPO" "$W/repo" > "$W/git.log" 2>&1; then
+    fail "git clone failed" "$(tail -n 3 "$W/git.log")"; return 1
+  fi
+  cd "$W/repo/terraform" || return 1
+  log "checking $(git -C "$W/repo" rev-parse --short HEAD)"
+  if ! terraform init -input=false -no-color > "$W/init.log" 2>&1; then
+    cat "$W/init.log"; fail "terraform init failed" "$(tail -n 5 "$W/init.log")"; return 1
+  fi
+  # -lock=false: a read-only plan must not block (or be blocked by) a plan/apply run from WSL
+  terraform plan -input=false -no-color -lock=false -detailed-exitcode > "$W/plan.log" 2>&1
+  rc=$?
+  cat "$W/plan.log"
+  case $rc in
+    0) log "no drift" ;;
+    2)
+      summary=$(grep -E '^Plan:' "$W/plan.log")
+      what=$(grep -E '^  # .* (will be|must be)' "$W/plan.log" | sed 's/^  # //' | head -n 20)
+      log "DRIFT: $summary"
+      notify "Terraform drift on pvehost" "warning" "high" "${summary:-Plan is not empty}
+$what
+Either the change was made outside Terraform (put it in terraform/ or undo it), or merged code was never applied.
+Full plan: docker logs tfstate-drift"
+      ;;
+    *) fail "terraform plan failed (exit $rc)" "$(grep -A3 -E '^(│ )?Error' "$W/plan.log" | head -n 8)"; rc=1 ;;
+  esac
+  return "$rc"
+}
+
+case "${1:-loop}" in
+  once) check; exit $? ;;
+  notify-test) notify "Terraform drift check ready" "white_check_mark" "low" \
+                 "Nightly at $AT UTC from the tfstate stack. Alerts here on drift or when the check fails."; exit 0 ;;
+  loop)
+    log "daily at $AT UTC (repo $REPO)"
+    [ -n "${PROXMOX_VE_API_TOKEN:-}" ] || log "WARNING: PROXMOX_VE_API_TOKEN empty: checks will be skipped until it is set"
+    last=""
+    while :; do
+      if [ "$(date -u +%H:%M)" = "$AT" ] && [ "$last" != "$(date -u +%F)" ]; then
+        last=$(date -u +%F)
+        check; log "check finished (exit $?)"
+      fi
+      sleep 30
+    done
+    ;;
+  *) echo "usage: $0 [loop|once|notify-test]" >&2; exit 64 ;;
+esac

@@ -296,6 +296,9 @@
     },
     "alpine": {
       "link": "https://alpinelinux.org/releases/"
+    },
+    "hashicorp/terraform": {
+      "github": "hashicorp/terraform"
     }
   }
 }

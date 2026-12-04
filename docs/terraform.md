@@ -22,7 +22,7 @@ in git: it can hold secrets and this repo is public.
 3. **More resources.** PVE users, tokens and ACLs (`terraform@pve`, `prometheus@pve`), PBS storage and the
    backup jobs; then Cloudflare (tunnel ingress, DNS, Access). Hostnames that name private stacks can't be
    in this public repo: that config goes in `homelab-private` (docs/forgejo-split.md).
-4. **Drift.** A nightly `terraform plan -detailed-exitcode` that sends an ntfy alert on exit code 2.
+4. **Drift.** Done: the nightly check below.
 
 ## One-time setup
 
@@ -63,6 +63,37 @@ suspects: `description` (trailing newline), `cpu.cores` on 101/104 (unset), the 
 
 Before any apply in phase 2+, keep a copy of the state: `terraform state pull > ~/tfstate-$(date +%F).json`
 (contains secrets: `chmod 600`). The nightly `db-dumps.sh` and the Komodo pre-deploy backup cover the database.
+
+## Drift check (nightly)
+
+The `drift` service of the `tfstate` stack (`docker-compose/tfstate/drift.sh`, container `tfstate-drift`
+on docker-prod) runs every night at **03:30 UTC**:
+
+1. clones `main` (public repo, no credentials), `terraform init` with a provider cache;
+2. `terraform plan -detailed-exitcode -lock=false` (a read-only plan never blocks a run from WSL);
+3. exit 0: nothing; **exit 2 (drift)**: ntfy on `homelab`, high priority, with the plan summary and the
+   resources that differ; **any error**: ntfy "check failed" with the error lines.
+
+The full plan is in `docker logs tfstate-drift` and in Loki (`{container="tfstate-drift"}`).
+
+Drift means one of two things: someone changed a container outside Terraform (the RAM bump on
+docker-prod and agents would have shown here), or code was merged without `terraform apply`. Either
+update `terraform/` to match, or apply.
+
+Credentials, set in the Komodo stack env by `ops/requests/2026-12-04-tfstate-drift.sh`:
+
+| Env | What | Scope |
+|---|---|---|
+| `DRIFT_PVE_TOKEN` | `terraform@pve!drift` | `--privsep 1`, PVEAuditor on the **token**: read-only even after phase 2 widens the user |
+| `DRIFT_NTFY_TOKEN` | ntfy user `tfstate-drift` | write-only on `homelab` |
+| `TFSTATE_DB_PASSWORD` | the stack's own DB password | reaches `tfstate-db:5432` on the stack network |
+
+Run a check now: `docker exec tfstate-drift sh /drift/drift.sh once` (exit 0/2/1/3 = none/drift/failed/not
+configured); test the alert path: `… drift.sh notify-test`.
+
+Keep the image's Terraform (`hashicorp/terraform` in the compose file, bumped by Renovate's weekly batch)
+at or above the one on WSL: an older binary refuses state written by a newer one, and the check reports
+"check failed".
 
 ## Why not in CI yet
 
