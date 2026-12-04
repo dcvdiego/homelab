@@ -70,7 +70,7 @@ finish() {
 }
 
 # Postgres: full cluster dump (all databases, roles) as the container's own superuser.
-for c in security-postgresql-1 tandoor-db nextcloud-db zulip-database windmill-db immich_postgres; do
+for c in security-postgresql-1 tandoor-db nextcloud-db zulip-database windmill-db tfstate-db immich_postgres; do
   skip "$c" && continue
   f="$OUT/$c-$STAMP.sql.gz"
   docker exec "$c" sh -c 'pg_dumpall -U "$POSTGRES_USER"' 2>>"$OUT/.errors.log" | gzip > "$f.tmp"
