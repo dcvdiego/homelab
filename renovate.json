@@ -209,6 +209,13 @@
     },
     {"matchPackageNames": ["data.forgejo.org/forgejo/runner"], "sourceUrl": "https://code.forgejo.org/forgejo/runner"},
     {
+      "description": "PR-Agent's webhook image: tags X.Y.Z-<target>; only ever move within the gitea_app target. Scoped to the stack: the GitHub workflow pins the same image by digest only.",
+      "matchPackageNames": ["pragent/pr-agent"],
+      "matchFileNames": ["docker-compose/pr-agent/**"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>gitea_app)$",
+      "sourceUrl": "https://github.com/The-PR-Agent/pr-agent"
+    },
+    {
       "matchPackageNames": ["devture/exim-relay"],
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)(\\.(?<patch>\\d+))?-r(?<build>\\d+)-(?<revision>\\d+)$"
     },
