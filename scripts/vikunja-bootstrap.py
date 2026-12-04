@@ -81,6 +81,8 @@ class API:
         req = urllib.request.Request(url, method=method,
                                      data=json.dumps(body).encode() if body is not None else None)
         req.add_header("Content-Type", "application/json")
+        # Cloudflare's browser integrity check rejects urllib's default UA (403, error 1010).
+        req.add_header("User-Agent", "vikunja-bootstrap/1")
         if self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
         try:
