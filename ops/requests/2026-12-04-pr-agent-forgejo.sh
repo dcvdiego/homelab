@@ -153,20 +153,35 @@ hook = {"active": True, "branch_filter": "*",
 old = [x for x in hooks or [] if (x.get("config") or {}).get("url") == URL]
 # ALLOWED_HOST_LIST is instance-wide: count every other webhook Forgejo has (all repos, plus system and
 # default hooks); counts only, a hook URL can hold a token
-others = len(hooks or []) - len(old)
-st, repos = api("GET", "/repos/search?limit=50")
-for r in ((repos or {}).get("data") or []) if st == 200 else []:
-    if r.get("full_name") != "diego/homelab-private":
-        st2, h2 = api("GET", f"/repos/{r['full_name']}/hooks")
-        others += len(h2 or []) if st2 == 200 else 0
+others, unknown = len(hooks or []) - len(old), []
+page = 1
+while True:
+    st, repos = api("GET", f"/repos/search?limit=50&page={page}")
+    data = (repos or {}).get("data") or [] if st == 200 else []
+    if st != 200:
+        unknown.append(f"repo list ({st})")
+    for r in data:
+        if r.get("full_name") != "diego/homelab-private":
+            st2, h2 = api("GET", f"/repos/{r['full_name']}/hooks")
+            if st2 == 200:
+                others += len(h2 or [])
+            else:
+                unknown.append(f"a repo's hooks ({st2})")
+    if len(data) < 50:
+        break
+    page += 1
 st3, sys_hooks = api("GET", "/admin/hooks?type=all")
-others += len(sys_hooks or []) if st3 == 200 else 0
-if st != 200 or st3 != 200:
-    print(f"WARNING: could not list every webhook (repos {st}, system {st3}); check Site administration -> Webhooks")
+if st3 == 200:
+    others += len(sys_hooks or [])
+else:
+    unknown.append(f"system hooks ({st3})")
+if unknown:
+    print(f"WARNING: could not list every webhook ({', '.join(unknown)}); check each repo's Settings -> "
+          "Webhooks and Site administration -> Webhooks")
 if others:
     print(f"WARNING: {others} other webhook(s) on this Forgejo: FORGEJO__webhook__ALLOWED_HOST_LIST=pr-agent:3000 "
           "now blocks them; check each repo's Settings -> Webhooks and Site administration -> Webhooks")
-else:
+elif not unknown:
     print("other webhooks on this Forgejo: none")
 if old:
     st, h = api("PATCH", f"/repos/diego/homelab-private/hooks/{old[0]['id']}", hook)
