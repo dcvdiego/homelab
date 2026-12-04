@@ -2,10 +2,16 @@
 # Go client requirements: https://opencode.ai/v2/docs/console/go
 # Setup: add the repository Actions secret OPENCODE_GO_API_KEY, then merge.
 # Undo: disable this workflow in Actions, or remove this file.
+#
+# Trigger is pull_request, not pull_request_target: since 2026-12-02 GitHub blocks
+# pull_request_target by default in public repositories (every run ends in
+# startup_failure) unless an Actions event policy allows it. This workflow never
+# checks out PR code and skips fork PRs below, so pull_request is sufficient.
+# https://docs.github.com/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target
 name: PR Agent
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
   issue_comment:
     types: [created]
@@ -21,11 +27,12 @@ concurrency:
 
 jobs:
   review:
-    # Automatic reviews are limited to same-repository, non-draft PRs.
+    # Automatic reviews are limited to same-repository, non-draft PRs. Fork PRs get
+    # no secrets under pull_request, so they are skipped instead of failing.
     # Do not skip Bot senders here: homelabsito[bot] opens our ops PRs.
     # Manual commands require a trusted human; bot comments cannot loop.
     if: >-
-      (github.event_name == 'pull_request_target' &&
+      (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        !github.event.pull_request.draft) ||
       (github.event_name == 'issue_comment' &&
