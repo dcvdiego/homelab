@@ -8,7 +8,8 @@
 #    even when the terraform@pve user gets a write role (phase 2). An existing token whose secret isn't in
 #    the stack env is replaced (Proxmox can't show a secret again).
 # 4. Merges the two values into the tfstate stack env (other lines kept), redeploys, checks the keys.
-#    Secrets go pvehost -> this job -> Komodo; never printed, never on argv.
+#    Secrets go pvehost -> this job -> Komodo; not in the job log and not on argv. They do cross the
+#    Warpgate SSH channel, so the session recording on CT 106 holds them (as for every earlier token request).
 # 5. From inside tfstate-drift: a test notification, then one check now (expected: no drift).
 #
 # Undo: delete DRIFT_PVE_TOKEN and DRIFT_NTFY_TOKEN from the stack env in Komodo and redeploy (the check then
@@ -45,7 +46,8 @@ set -eu
 if pct exec 101 -- docker exec ntfy ntfy user list 2>&1 | grep -q '^user tfstate-drift '; then
   echo "kept: ntfy user tfstate-drift exists" >&2
 else
-  pct exec 101 -- sh -c 'docker exec -e NTFY_PASSWORD="$(head -c 24 /dev/urandom | base64)" ntfy ntfy user add tfstate-drift >/dev/null'
+  # -e NAME without a value: docker takes it from its own env, so the password isn't on any argv
+  pct exec 101 -- sh -c 'NTFY_PASSWORD="$(head -c 24 /dev/urandom | base64)" docker exec -e NTFY_PASSWORD ntfy ntfy user add tfstate-drift >/dev/null'
   echo "added: ntfy user tfstate-drift" >&2
 fi
 pct exec 101 -- docker exec ntfy ntfy access tfstate-drift homelab wo >/dev/null
@@ -138,6 +140,6 @@ grep -E 'drift: |^Plan:|No changes|Error' /tmp/drift-first.log | head -n 20
 rm -f /tmp/drift-first.log
 case $rc in
   0) echo "first check: no drift" ;;
-  2) echo "first check: DRIFT (ntfy sent; full plan: docker logs tfstate-drift). Setup itself is done." ;;
+  2) echo "first check: DRIFT (ntfy sent; full plan: docker exec tfstate-drift cat /tmp/drift/plan.log). Setup itself is done." ;;
   *) echo "first check: FAILED (exit $rc)"; exit 1 ;;
 esac

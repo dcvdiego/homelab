@@ -3,8 +3,9 @@
 #
 # Clones main, runs `terraform plan -detailed-exitcode` against pvehost with a read-only token, and
 # pushes to ntfy when the plan isn't empty (exit 2: someone changed a container in the Proxmox UI, or
-# merged code that was never applied) or when the check itself fails. The full plan goes to stdout,
-# so it is in `docker logs tfstate-drift` and in Loki ({container="tfstate-drift"}).
+# merged code that was never applied) or when the check itself fails. Only the resource headers and the
+# Plan: line go to stdout (docker logs, Loki, which has no auth); the full plan, attribute values included,
+# stays in the container: `docker exec tfstate-drift cat /tmp/drift/plan.log` (replaced by the next check).
 #
 # Usage: drift.sh [loop|once|notify-test]   (loop: once a day at $DRIFT_AT UTC; the image has no tzdata)
 # Exit codes of `once`: 0 no drift, 2 drift, 1 check failed, 3 not configured.
@@ -50,7 +51,7 @@ check() {
   # -lock=false: a read-only plan must not block (or be blocked by) a plan/apply run from WSL
   terraform plan -input=false -no-color -lock=false -detailed-exitcode > "$W/plan.log" 2>&1
   rc=$?
-  cat "$W/plan.log"
+  grep -E '^  # |^Plan:|^No changes' "$W/plan.log"
   case $rc in
     0) log "no drift" ;;
     2)
@@ -60,7 +61,7 @@ check() {
       notify "Terraform drift on pvehost" "warning" "high" "${summary:-Plan is not empty}
 $what
 Either the change was made outside Terraform (put it in terraform/ or undo it), or merged code was never applied.
-Full plan: docker logs tfstate-drift"
+Full plan: docker exec tfstate-drift cat $W/plan.log"
       ;;
     *) fail "terraform plan failed (exit $rc)" "$(grep -A3 -E '^(│ )?Error' "$W/plan.log" | head -n 8)"; rc=1 ;;
   esac
@@ -74,6 +75,7 @@ case "${1:-loop}" in
   loop)
     log "daily at $AT UTC (repo $REPO)"
     [ -n "${PROXMOX_VE_API_TOKEN:-}" ] || log "WARNING: PROXMOX_VE_API_TOKEN empty: checks will be skipped until it is set"
+    [ -n "${NTFY_TOKEN:-}" ] || log "WARNING: NTFY_TOKEN empty: drift and failures will only be logged, not pushed"
     last=""
     while :; do
       if [ "$(date -u +%H:%M)" = "$AT" ] && [ "$last" != "$(date -u +%F)" ]; then

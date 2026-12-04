@@ -74,7 +74,10 @@ on docker-prod) runs every night at **03:30 UTC**:
 3. exit 0: nothing; **exit 2 (drift)**: ntfy on `homelab`, high priority, with the plan summary and the
    resources that differ; **any error**: ntfy "check failed" with the error lines.
 
-The full plan is in `docker logs tfstate-drift` and in Loki (`{container="tfstate-drift"}`).
+The logs (`docker logs tfstate-drift`, Loki `{container="tfstate-drift"}`) get only the resource headers and
+the `Plan:` line, because Loki has no auth and a plan prints every attribute a provider doesn't mark
+sensitive. The full plan stays in the container until the next check:
+`docker exec tfstate-drift cat /tmp/drift/plan.log`.
 
 Drift means one of two things: someone changed a container outside Terraform (the RAM bump on
 docker-prod and agents would have shown here), or code was merged without `terraform apply`. Either
