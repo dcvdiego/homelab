@@ -235,6 +235,7 @@ def ensure_filters(api, label_ids):
 
 def write_private(path, content):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # the open() mode only applies to new files; fix a pre-existing looser one
     with os.fdopen(fd, "w") as f:
         f.write(content)
 
