@@ -27,6 +27,9 @@ services:
       - FORGEJO__service__REQUIRE_SIGNIN_VIEW=true
       - FORGEJO__repository__FORCE_PRIVATE=true
       - FORGEJO__actions__ENABLED=true
+      # Webhooks may only call docker-tower's LAN IP (the pr-agent stack on :3201). Forgejo's default
+      # ("external") blocks every private address.
+      - FORGEJO__webhook__ALLOWED_HOST_LIST=192.168.1.248
       - FORGEJO__log__LEVEL=Info
     volumes:
       - /docker/forgejo/data:/var/lib/gitea
