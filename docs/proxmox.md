@@ -74,16 +74,48 @@ Hardware: i3-13100 (4C/8T, 4.5 GHz boost) on an ASUS PRIME B760M-K, RTL8125 NIC,
 - `linux-cpupower` installed for `turbostat`:
   `turbostat --quiet --show Busy%,Bzy_MHz,PkgWatt,PkgTmp,Pkg%pc2,Pkg%pc6,Pkg%pc8 -i 60 -n 1`.
 
-### Open (needs physical access, in case the network drops)
+### Done (2026-11-29)
 
-- **Package C-states are 0%** (pc2/pc6/pc8). Core C-states reach C10 (`intel_idle`, MWAIT 0x60) and
-  the NVMe links have ASPM L1, but the RTL8125 has `l1_aspm=0` (r8169 leaves it off by default),
-  which is the usual blocker on Intel desktops. Test with an automatic revert, at the console:
-  `systemd-run --on-active=10min sh -c 'echo 0 > /sys/bus/pci/devices/0000:04:00.0/link/l1_aspm'`,
-  then `echo 1 > …/l1_aspm`, then watch `turbostat` and the link (`ip -s link`, `dmesg`).
-- **BIOS** (names vary by version): CPU C-states on and the package C-state limit at C10/Auto, Native ASPM +
-  PCH/DMI ASPM on, unused onboard devices (audio, serial) off. Optional: a lower PL2 (about 45–50 W instead
-  of 89 W), which cuts the heat and fan spikes at a small cost in peak speed.
+- **Package power limits**: the ASUS BIOS default was PL1 125 W / PL2 253 W. The same unit now sets
+  Intel's i3-13100 spec (PL1 60 W base power, PL2 89 W max turbo power) through
+  `/sys/class/powercap/intel-rapl:0` (MSR path only; there is no `intel-rapl-mmio` on this board; the
+  MSR is unlocked and the kernel reports 60 W as the PL1 max). This only clips heat spikes: normal
+  draw is 8–25 W. To check: `turbostat -n 1 -i 1 | grep "PKG Limit"`. Doing the same in the BIOS
+  would make it independent of the OS.
+- **NIC ASPM L1 tested, not kept.** With an automatic revert armed (`systemd-run --on-active=10min …`),
+  `echo 1 > /sys/bus/pci/devices/0000:04:00.0/link/l1_aspm` brought no link errors or loss
+  (router RTT 0.88 → 1.33 ms), but package C-states stayed at 0% and package power moved only
+  8.4 → 7.8 W (within noise). The revert ran and restored `l1_aspm=0`.
+- **Why package C-states stay at 0%:** not a BIOS limit (`pkg-cstate-limit=8 (unlimited)` in
+  `MSR_PKG_CST_CONFIG_CONTROL`), not the iGPU (RC6 about 91% with Frigate decoding). The host is never
+  idle on all cores at once (about 30% busy across 7 containers), which deep package states need.
+
+### Container CPU pinning: don't set `cores:` on CT 101 or CT 104 (2026-11-29)
+
+For a container, `cores` is a cpuset pin, not a quota ([PVE docs, CPU](https://pve.proxmox.com/pve-docs/chapter-pct.html)),
+and `pvestatd` re-spreads the pins whenever a container starts. That caused two problems here:
+
+- **Phantom CPUs in monitoring.** lxcfs lists `/proc/stat` rows up to the highest pinned host CPU.
+  The rows for CPUs a container isn't pinned to have idle counters that never move, so node_exporter
+  counted them as 100% busy. CT 104 (pinned to host CPU 4) showed 90–97% while really at about 50%, and
+  CT 101 (pinned to 1,3–5) showed 60–67% instead of about 45%. The same symptom is reported in
+  [this forum thread](https://forum.proxmox.com/threads/cpu-numbers-assigned-to-ct-container-are-no-longer-numbered-from-0.147877).
+  It started when CT 201 restarted and the pins moved.
+- **docker-prod boxed in.** Its 4 pinned CPUs ran at 40–50% while CPUs 0 and 2 idled at about 6%,
+  so nightly peaks (Music Assistant analysis) crossed Komodo's 90% CPU alert threshold. Komodo opens an
+  alert after two consecutive polls ≥ `cpu_warning` (default 90) and clears it 5 points below.
+
+Fix: `pct set 101 --delete cores` and `pct set 104 --delete cores`, then restart each (changing
+cores is not applied live). Both now see all 8 threads. Five minutes after the restarts, host, docker-prod
+and docker-tower all read 25–27%. Inside an unpinned container, `/proc/stat` is the whole host's usage,
+so Grafana and Komodo show real host load. For priority between containers use `cpuunits`; for a hard cap use
+`cpulimit` (CPU time, no pinning). The other containers (100, 102, 105, 106, 201) still have `cores`
+and are small. Unpin them too if their graphs look wrong. Config backups: `/root/{101,104}.conf.bak-2026-11-29`.
+
+### Open (at the console)
+
+- **BIOS** (names vary by version): unused onboard devices (audio, serial) off; optionally set PL1/PL2
+  to 60/89 W there as well.
 
 ### Not doing
 
