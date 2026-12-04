@@ -27,17 +27,22 @@ else
   cp /var/lib/pve-cluster/config.db "$TMP/config.db"
 fi
 
-# Large one-off files (e.g. an old 1.8 GB app backup tarball in /root) don't belong in a daily config
-# export: leave them out and say so in the journal. /etc is small and taken whole.
-find /root /usr/local -xdev -type f -size +"$MAX_FILE" ! -path '/root/.pve-config-export.*' > "$TMP/big" || true
-while IFS= read -r f; do echo "skipped (> $MAX_FILE): $f ($(du -h "$f" | cut -f1))"; done < "$TMP/big"
+# File list from find, NUL-separated (any file name works, no tar glob matching): /etc, /etc/pve,
+# /root and /usr/local on their own filesystems, minus /root/.cache, this script's temp dir, and files
+# over MAX_FILE in /root and /usr/local (one-off archives, e.g. an old 1.8 GB app backup), which are
+# listed in the journal instead. /etc is small and taken whole.
+find /etc /etc/pve /root /usr/local -xdev \
+     \( -path /root/.cache -o -path '/root/.pve-config-export.*' \) -prune \
+  -o \( -type f -size +"$MAX_FILE" \( -path '/root/*' -o -path '/usr/local/*' \) \
+        -printf "skipped (> $MAX_FILE): %p (%s bytes)\n" \) \
+  -o -fprint0 "$TMP/list" \
+  || echo "find: some paths could not be read (listed above); exporting the rest"
 
 # tar exits 1 when a file changed while read (logs, /etc/pve/.rrd): the archive is still complete
 rc=0
 tar --create --gzip --file "$OUT/.pvehost-config-$STAMP.tar.gz" \
-    --warning=no-file-changed --warning=no-file-removed --one-file-system \
-    --exclude=/root/.cache --exclude='/root/.pve-config-export.*' --exclude-from="$TMP/big" \
-    /etc /etc/pve /root /usr/local -C "$TMP" config.db 2>&1 || rc=$?
+    --warning=no-file-changed --warning=no-file-removed \
+    --no-recursion --null --files-from="$TMP/list" -C "$TMP" config.db 2>&1 || rc=$?
 [ "$rc" -le 1 ] || { echo "tar failed (exit $rc)"; exit 1; }
 gzip -t "$OUT/.pvehost-config-$STAMP.tar.gz"
 
