@@ -27,9 +27,11 @@ services:
       - FORGEJO__service__REQUIRE_SIGNIN_VIEW=true
       - FORGEJO__repository__FORCE_PRIVATE=true
       - FORGEJO__actions__ENABLED=true
-      # Webhooks may only call the pr-agent stack, by name and port on the forgejo-hooks network below
-      # (Forgejo matches host:port patterns). The default ("external") blocks every private address.
-      - FORGEJO__webhook__ALLOWED_HOST_LIST=pr-agent:3000
+      # Webhooks may only call the pr-agent container, by name on the forgejo-hooks network below. Forgejo
+      # matches the host name or IP without the port (modules/hostmatcher/http.go), so "pr-agent:3000"
+      # never matches; the container only listens on 3000 anyway. The default ("external") blocks every
+      # private address.
+      - FORGEJO__webhook__ALLOWED_HOST_LIST=pr-agent
       - FORGEJO__log__LEVEL=Info
     volumes:
       - /docker/forgejo/data:/var/lib/gitea

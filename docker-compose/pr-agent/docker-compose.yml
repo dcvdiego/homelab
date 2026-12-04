@@ -20,7 +20,7 @@ services:
     container_name: pr-agent
     restart: unless-stopped
     # No published port: only reachable on the forgejo-hooks network, where Forgejo's webhook calls
-    # http://pr-agent:3000 (the only target FORGEJO__webhook__ALLOWED_HOST_LIST allows). Unsigned requests
+    # http://pr-agent:3000 (the only host FORGEJO__webhook__ALLOWED_HOST_LIST allows). Unsigned requests
     # get 400/401.
     networks: [hooks]
     environment:
