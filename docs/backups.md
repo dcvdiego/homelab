@@ -12,7 +12,7 @@ How the homelab is backed up, and where each piece is configured. Set up 2026-10
 | Immich DB | Immich's own nightly backup job (nothing written since 2026-11-07 when checked), and `pg_dumpall` in `db-dumps.sh` since 2026-11-27 | `/data/immich/backups`, `/docker/db-dumps` |
 | `/data` and `/docker` files | Backblaze, over the SMB shares from CT 100 | off-site |
 | Immich media, `/data/manual_backups`, `/docker`, docker-prod's `/etc/komodo`, Proxmox host config | rustic + rclone, daily 03:15 (stack `offsite-backup`, [below](#off-site-rustic--rclone)) | encrypted repository on the cloud drive (Google Drive or OneDrive) |
-| Proxmox host config, daily | `pve-config-export.timer` 00:45 → `/usr/local/sbin/pve-config-export.sh` | `/docker/backups/pvehost` (newest 14), then off-site with `/docker` |
+| Proxmox host config, daily | `pve-config-export.timer` 00:45 → `/usr/local/sbin/pve-config-export.sh` | `/docker/backups/pvehost` (newest 14; files over 50 MB in `/root` and `/usr/local` are left out and listed in the journal), then off-site with `/docker` |
 | PBS → off-site PBS | `pbs-pc` (192.168.1.50) pulls from CT 105 when it is online | secondary PBS |
 
 ## vzdump on this host
