@@ -38,10 +38,12 @@ find /etc /etc/pve /root /usr/local -xdev \
   -o -fprint0 "$TMP/list" \
   || echo "find: some paths could not be read (listed above); exporting the rest"
 
-# tar exits 1 when a file changed while read (logs, /etc/pve/.rrd): the archive is still complete
+# tar exits 1 when a file changed while read (logs, /etc/pve/.rrd): the archive is still complete.
+# --ignore-failed-read: a listed file removed between find and tar (log rotation, .rrd) is a warning in
+# the journal, not a failed export. Write and gzip errors still fail it.
 rc=0
 tar --create --gzip --file "$OUT/.pvehost-config-$STAMP.tar.gz" \
-    --warning=no-file-changed --warning=no-file-removed \
+    --warning=no-file-changed --warning=no-file-removed --ignore-failed-read \
     --no-recursion --null --files-from="$TMP/list" -C "$TMP" config.db 2>&1 || rc=$?
 [ "$rc" -le 1 ] || { echo "tar failed (exit $rc)"; exit 1; }
 gzip -t "$OUT/.pvehost-config-$STAMP.tar.gz"
