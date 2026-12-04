@@ -151,6 +151,10 @@ hook = {"active": True, "branch_filter": "*",
         "config": {"url": URL, "content_type": "json", "http_method": "post",
                    "secret": envs["PR_AGENT_WEBHOOK_SECRET"].strip()}}
 old = [x for x in hooks or [] if (x.get("config") or {}).get("url") == URL]
+others = len(hooks or []) - len(old)   # count only: a hook URL can hold a token
+if others:
+    print(f"WARNING: {others} other webhook(s) on the repo: FORGEJO__webhook__ALLOWED_HOST_LIST=pr-agent:3000 "
+          "now blocks them; check repo Settings -> Webhooks")
 if old:
     st, h = api("PATCH", f"/repos/diego/homelab-private/hooks/{old[0]['id']}", hook)
     print(f"webhook: {'updated (secret set from the stack env)' if st == 200 else f'update FAILED ({st})'}")
