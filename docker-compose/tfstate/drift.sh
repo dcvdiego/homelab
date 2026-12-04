@@ -18,13 +18,21 @@ W=/tmp/drift
 log() { echo "$(date -u '+%F %T') drift: $*"; }
 
 # notify <title> <tags> <priority> <body>
+# Raw HTTP/1.0 over BusyBox nc: the token reaches the socket through the shell's builtin printf, so it is
+# never on an argv (`sudo docker top`, allowed for the read-only ai-agent user, shows argv; wget --header
+# would put it there). Plain http only: ntfy is reached over the internal Docker network.
 notify() {
   if [ -z "${NTFY_TOKEN:-}" ]; then log "ntfy: no token, not sent: $1"; return 0; fi
-  wget -q -O /dev/null -T 20 \
-    --header "Authorization: Bearer $NTFY_TOKEN" --header "Title: $1" \
-    --header "Tags: $2" --header "Priority: $3" \
-    --post-data "$4" "${NTFY_URL:-http://ntfy}/${NTFY_TOPIC:-homelab}" \
-    || log "ntfy: push failed ($1)"
+  url=${NTFY_URL:-http://ntfy}; hp=${url#http://}; hp=${hp%%/*}
+  host=${hp%%:*}; port=80; [ "$host" = "$hp" ] || port=${hp#*:}
+  len=$(printf '%s' "$4" | wc -c | tr -d ' ')
+  status=$(printf 'POST /%s HTTP/1.0\r\nHost: %s\r\nAuthorization: Bearer %s\r\nTitle: %s\r\nTags: %s\r\nPriority: %s\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' \
+             "${NTFY_TOPIC:-homelab}" "$hp" "$NTFY_TOKEN" "$1" "$2" "$3" "$len" "$4" \
+           | nc -w 20 "$host" "$port" 2>/dev/null | head -n 1 | tr -d '\r')
+  case $status in
+    "HTTP/1."?" 200"*) ;;
+    *) log "ntfy: push failed ($1): ${status:-no response}" ;;
+  esac
 }
 
 fail() {
