@@ -47,11 +47,11 @@ check() {
     log "not configured (PROXMOX_VE_API_TOKEN or PGPASSWORD empty): skipped"
     return 3
   fi
-  cd / && rm -rf "$W" && mkdir -p "$W" || return 1
+  if ! { cd / && rm -rf "$W" && mkdir -p "$W"; }; then fail "could not prepare $W" "(container filesystem)"; return 1; fi
   if ! git clone -q --depth 1 "$REPO" "$W/repo" > "$W/git.log" 2>&1; then
     fail "git clone failed" "$(tail -n 3 "$W/git.log")"; return 1
   fi
-  cd "$W/repo/terraform" || return 1
+  cd "$W/repo/terraform" || { fail "no terraform/ directory on main" "Moved or renamed? Update drift.sh."; return 1; }
   log "checking $(git -C "$W/repo" rev-parse --short HEAD)"
   if ! terraform init -input=false -no-color > "$W/init.log" 2>&1; then
     cat "$W/init.log"; fail "terraform init failed" "$(tail -n 5 "$W/init.log")"; return 1
