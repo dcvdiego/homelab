@@ -10,7 +10,8 @@
 #    refuses to start without the model key, which only the owner has.
 # 3. Repo webhook to http://pr-agent:3000/api/v1/gitea_webhooks (JSON, PR + PR comment + PR sync
 #    events), signed with the stack's secret (read from the stack env when the stack already exists).
-#    Skipped if a webhook with that URL exists. Deliveries fail until the stack is deployed; harmless.
+#    A webhook with that URL is updated instead, so its secret always matches the stack's. Deliveries
+#    fail until the stack is deployed; harmless.
 #
 # Then (owner): Komodo -> Stacks -> pr-agent -> Environment: fill OPENCODE_GO_API_KEY, Deploy.
 #
@@ -136,18 +137,24 @@ def api(method, path, body=None):
 st, hooks = api("GET", "/repos/diego/homelab-private/hooks")
 if st != 200:
     sys.exit(f"webhooks: cannot list ({st})")
-if any((h.get("config") or {}).get("url") == URL for h in hooks or []):
-    print("webhook: exists (left as is)")
-else:
-    st, h = api("POST", "/repos/diego/homelab-private/hooks", {
-        "type": "gitea", "active": True, "branch_filter": "*",
+# Forgejo never returns a hook's secret, so an existing hook gets the stack's secret again: a recreated
+# stack (new secret) and an old hook would otherwise disagree and every delivery would fail its signature
+hook = {"active": True, "branch_filter": "*",
         "events": ["pull_request", "pull_request_sync", "pull_request_comment"],
         "config": {"url": URL, "content_type": "json", "http_method": "post",
-                   "secret": envs["PR_AGENT_WEBHOOK_SECRET"].strip()}})
+                   "secret": envs["PR_AGENT_WEBHOOK_SECRET"].strip()}}
+old = [x for x in hooks or [] if (x.get("config") or {}).get("url") == URL]
+if old:
+    st, h = api("PATCH", f"/repos/diego/homelab-private/hooks/{old[0]['id']}", hook)
+    print(f"webhook: {'updated (secret set from the stack env)' if st == 200 else f'update FAILED ({st})'}")
+    ok = st == 200
+else:
+    st, h = api("POST", "/repos/diego/homelab-private/hooks", {"type": "gitea", **hook})
     print(f"webhook: {'created' if st == 201 else f'FAILED ({st})'}")
-    if st != 201:
-        sys.exit(1)
-    print(f"webhook events: {', '.join(sorted((h or {}).get('events') or []))}")
+    ok = st == 201
+if not ok:
+    sys.exit(1)
+print(f"webhook events: {', '.join(sorted((h or {}).get('events') or []))}")
 print("next (owner): Komodo -> Stacks -> pr-agent -> Environment: " +
       ("OPENCODE_GO_API_KEY is set; deploy" if key_set else "fill OPENCODE_GO_API_KEY, then Deploy"))
 PY
