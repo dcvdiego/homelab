@@ -50,10 +50,16 @@ Everything after the first line of a message becomes the task description.
 5. **Push** from your machine (the CLI version should match the server, 1.884.1):
    ```bash
    npm i -g windmill-cli@1.884.1
-   wmill workspace add <workspace> <workspace> https://windmill.$DOMAIN   # token: Windmill → account settings → Tokens
+   wmill workspace add homelab homelab https://windmill.$DOMAIN   # the workspace is "homelab"; token: Windmill → account settings → Tokens
    cd ~/homelab/windmill && wmill sync push --dry-run && wmill sync push
    ```
-   Schedules come in **enabled**, so do step 4 first.
+   Schedules come in **enabled**, so do step 4 first. `#home` must exist with the bot subscribed
+   before `home_sync` and `home_catchup` run (they post there).
+
+   **Switching a schedule on or off:** use the toggle in Windmill → Schedules (or the API's
+   `schedules/setenabled`). Redeploying a schedule with `enabled` changed does **not** change it:
+   on 2026-12-05 both `#home` schedules were redeployed as enabled and stayed off, and the sync
+   silently never ran. After any change, check the toggle and that a run appears.
 6. **Check:** in Windmill run `f/productivity/lib` once. All three should say `ok`. Then, each with a
    ✅ within a minute (the scripts were tested against stub APIs; this is the real check):
    - DM the bot `help` (it answers), and `test task` (task in Vikunja Me);
