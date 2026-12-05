@@ -76,9 +76,11 @@ def set_signups(name, disabled):
     want = f"KARAKEEP_DISABLE_SIGNUPS={disabled}"
     lines = [l for l in stack["config"].get("environment", "").splitlines()
              if not l.startswith("KARAKEEP_DISABLE_SIGNUPS=")]
-    # UpdateStack merges a partial config (docs.rs komodo_client UpdateStack): only env changes.
-    # Read back anyway: the env took, and the pre-deploy backup is still there.
-    komodo("write", "UpdateStack", {"id": sid, "config": {"environment": "\n".join(lines + [want]) + "\n"}})
+    # The whole config as read, with only the environment changed: correct whether UpdateStack merges
+    # (it does, per docs.rs komodo_client) or replaces, so server, repo, secrets and the pre-deploy
+    # backup can't be lost (same pattern as 2026-11-17-komodo-repoint). Read back anyway below.
+    config = dict(stack["config"], environment="\n".join(lines + [want]) + "\n")
+    komodo("write", "UpdateStack", {"id": sid, "config": config})
     got = komodo("read", "GetStack", {"stack": name})["config"]
     if (got.get("pre_deploy") or {}).get("command") != (stack["config"].get("pre_deploy") or {}).get("command"):
         sys.exit("komodo: UpdateStack changed the pre-deploy command; stopping before any deploy")

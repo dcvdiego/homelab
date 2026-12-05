@@ -147,8 +147,10 @@ def main():
             except Exception:
                 pass  # Zulip itself is failing: the ⚠️ (if it landed) and the job log are all we have
             done.append((msg["id"], f"error: {e}"))
-        # Cursor saved after every handled message: if the run dies later (Zulip or Windmill down),
-        # the next run starts after this one and never creates its task twice.
+        # Cursor saved after every handled message, so a run that dies later (Zulip or Windmill down)
+        # doesn't redo the messages before it. At-least-once, not exactly-once: a run killed between
+        # creating a task and this line creates it again next time. Chosen over saving first, which
+        # would lose the capture instead; a rare duplicate task is the cheaper mistake.
         wmill.set_state({"last_id": msg["id"]})
     wmill.set_state({"last_id": last})
     return {"last_id": last, "handled": done}

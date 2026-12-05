@@ -47,5 +47,7 @@ def main():
     lines, keys = lines_for(tasks, since, c["vikunja_url"].rstrip("/"), set(state.get("seen", [])))
     if lines:
         Zulip(c).to_stream(c.get("home_stream", "home"), TOPIC, "\n".join(lines))
+    # Saved right after the post: a run killed between the two re-posts the same lines once (a
+    # harmless repeat in #home); saving first would drop them instead.
     wmill.set_state({"since": now.isoformat(), "seen": keys})
     return {"posted": lines}
