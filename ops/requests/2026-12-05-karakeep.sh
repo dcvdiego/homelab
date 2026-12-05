@@ -258,7 +258,11 @@ else:
               "auto_pull": False, "webhook_enabled": False, "send_alerts": True}
     komodo("write", "CreateStack", {"name": NAME, "config": config})
     got = komodo("read", "GetStack", {"stack": NAME})["config"]
+    # Every field this request set reads back as set (so a field-name or id-format mismatch shows here,
+    # before any deploy, not at deploy time)
     good = (got.get("run_directory") == RUN_DIR and (got.get("pre_deploy") or {}).get("command") == PRE
+            and got.get("server_id") == servers[SERVER] and got.get("repo") == "dcvdiego/homelab"
+            and got.get("branch") == "main" and got.get("file_paths") == ["docker-compose.yml"]
             and all(k + "=" in got.get("environment", "")
                     for k in ("NEXTAUTH_SECRET", "MEILI_MASTER_KEY", "KARAKEEP_DISABLE_SIGNUPS")))
     print(f"komodo: stack karakeep created: {'ok' if good else 'FAILED (config reads back different)'}")

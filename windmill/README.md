@@ -54,8 +54,12 @@ Everything after the first line of a message becomes the task description.
    cd ~/homelab/windmill && wmill sync push --dry-run && wmill sync push
    ```
    Schedules come in **enabled**, so do step 4 first.
-6. **Check:** in Windmill run `f/productivity/lib` once. All three should say `ok`. Then DM the bot
-   `help`, and `test task`: a ✅ within a minute and the task in Vikunja Me.
+6. **Check:** in Windmill run `f/productivity/lib` once. All three should say `ok`. Then, each with a
+   ✅ within a minute (the scripts were tested against stub APIs; this is the real check):
+   - DM the bot `help` (it answers), and `test task` (task in Vikunja Me);
+   - in `#home`, @-mention the bot with `test home task` (task in Vikunja Home: proves stream mentions reach it);
+   - DM it a link (bookmark in Karakeep, tagged `from-zulip`).
+   Delete the test task(s) and bookmark afterwards.
 
 The first run of `zulip_capture` and `home_sync` only records where "now" is; nothing older is
 replayed.
