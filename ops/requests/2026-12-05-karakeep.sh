@@ -26,7 +26,6 @@
 set -u
 PVE() { ssh -F "$OPS_SSH_CONFIG" pve "$@"; }
 umask 077
-trap 'rm -f /tmp/karakeep-domain /tmp/karakeep-open /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-komodo.py' EXIT
 
 # Komodo helpers shared by the Python steps (root-only file, removed on exit)
 cat > /tmp/kk-komodo.py <<'PY'
@@ -70,6 +69,47 @@ def secret_file(path, value):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.write(fd, value.encode()); os.close(fd)
 PY
+
+# close_signups: KARAKEEP_DISABLE_SIGNUPS=true in the stack env, redeploy, check the container sees it.
+# Step 7 calls it, and so does the EXIT trap whenever the request stops after the deploy with signups
+# still open (DNS, health check, or owner account failing): Karakeep must never stay up with signups
+# open, since the first account to sign up becomes the admin.
+CLOSED=no
+close_signups() {
+  python3 - <<'PY' || return 1
+exec(open("/tmp/kk-komodo.py").read())
+NAME = "karakeep"
+stack = komodo("read", "GetStack", {"stack": NAME})
+sid = stack.get("_id") or NAME
+sid = sid.get("$oid", NAME) if isinstance(sid, dict) else sid
+lines = stack["config"].get("environment", "").splitlines()
+new = "\n".join("KARAKEEP_DISABLE_SIGNUPS=true" if l.startswith("KARAKEEP_DISABLE_SIGNUPS=") else l
+                for l in lines) + "\n"
+komodo("write", "UpdateStack", {"id": sid, "config": {"environment": new}})
+if env_of(NAME).get("KARAKEEP_DISABLE_SIGNUPS", "").strip() != "true":
+    sys.exit("komodo: env did not take KARAKEEP_DISABLE_SIGNUPS=true; signups still OPEN")
+print("komodo: KARAKEEP_DISABLE_SIGNUPS=true")
+sys.exit(0 if deploy(NAME) else 1)
+PY
+  if [ "$(PVE 'pct exec 101 -- docker exec karakeep-web printenv DISABLE_SIGNUPS' 2>/dev/null)" = true ]; then
+    CLOSED=yes
+    echo "signups: closed (karakeep-web sees DISABLE_SIGNUPS=true)"
+  else
+    echo "signups: container does not show DISABLE_SIGNUPS=true; check the deploy above"
+    return 1
+  fi
+}
+
+on_exit() {
+  rc=$?
+  if [ -e /tmp/karakeep-open ] && [ "$CLOSED" != yes ]; then
+    echo "== Closing signups on the way out (an earlier step failed)"
+    close_signups || echo "signups still OPEN: set KARAKEEP_DISABLE_SIGNUPS=true in Komodo and redeploy NOW"
+  fi
+  rm -f /tmp/karakeep-domain /tmp/karakeep-open /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-komodo.py
+  exit "$rc"
+}
+trap on_exit EXIT
 
 echo "== 1. CT 101: directories"
 if PVE 'pct exec 101 -- sh -s' <<'SH'
@@ -200,9 +240,11 @@ if [ ! -s /tmp/karakeep-owner ]; then
 else
   PW=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
   # Saved in CT 101 first, so an account is never created with a password nobody has
-  if ! printf '%s\n' "$PW" | PVE 'set -e; umask 077; cat > /root/kk-pw
-         pct push 101 /root/kk-pw /root/karakeep-initial-password --perms 600 --user 0 --group 0
-         rm -f /root/kk-pw'; then
+  # pct push options per the Proxmox man page: --perms, --user, --group. The copy on pvehost is
+  # removed whether or not the push worked.
+  if ! printf '%s\n' "$PW" | PVE 'umask 077; cat > /root/kk-pw || exit 1
+         pct push 101 /root/kk-pw /root/karakeep-initial-password --perms 600 --user 0 --group 0; rc=$?
+         rm -f /root/kk-pw; exit $rc'; then
     echo "owner: could not save a password in CT 101; account not created"
   else
     # Password through stdin (printf is a builtin: never in any process's argv), body to a root-only file
@@ -233,27 +275,7 @@ fi
 unset PW
 
 echo "== 7. Close signups"
-python3 - <<'PY' || { echo "signups still OPEN: set KARAKEEP_DISABLE_SIGNUPS=true in Komodo and redeploy"; exit 1; }
-exec(open("/tmp/kk-komodo.py").read())
-NAME = "karakeep"
-stack = komodo("read", "GetStack", {"stack": NAME})
-sid = stack.get("_id") or NAME
-sid = sid.get("$oid", NAME) if isinstance(sid, dict) else sid
-lines = stack["config"].get("environment", "").splitlines()
-new = "\n".join("KARAKEEP_DISABLE_SIGNUPS=true" if l.startswith("KARAKEEP_DISABLE_SIGNUPS=") else l
-                for l in lines) + "\n"
-komodo("write", "UpdateStack", {"id": sid, "config": {"environment": new}})
-if env_of(NAME).get("KARAKEEP_DISABLE_SIGNUPS", "").strip() != "true":
-    sys.exit("komodo: env did not take KARAKEEP_DISABLE_SIGNUPS=true; signups still OPEN")
-print("komodo: KARAKEEP_DISABLE_SIGNUPS=true")
-sys.exit(0 if deploy(NAME) else 1)
-PY
-if [ "$(PVE 'pct exec 101 -- docker exec karakeep-web printenv DISABLE_SIGNUPS' 2>/dev/null)" = true ]; then
-  echo "signups: closed (karakeep-web sees DISABLE_SIGNUPS=true)"
-else
-  echo "signups: container does not show DISABLE_SIGNUPS=true yet; check the deploy above"
-  exit 1
-fi
+close_signups || exit 1
 if [ "$OWNER" = failed ]; then
   echo "Signups are closed, but no owner account was created (see step 6). To make it yourself:"
   echo "Komodo: KARAKEEP_DISABLE_SIGNUPS=false, deploy, sign up at once, set it back to true, deploy."
