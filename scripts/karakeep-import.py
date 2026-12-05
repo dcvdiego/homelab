@@ -83,12 +83,20 @@ class Api:
             try:
                 with urllib.request.urlopen(req, timeout=60) as r:
                     raw = r.read()
-                    return json.loads(raw) if raw else None
+                    return json.loads(raw) if raw else {}
             except urllib.error.HTTPError as e:
                 if e.code in (429, 502, 503, 504) and attempt < 3:
                     time.sleep(2 ** attempt * 2)
                     continue
-                raise SystemExit(f"{method} {path} -> HTTP {e.code}: {e.read()[:300].decode(errors='replace')}")
+                raise SystemExit(f"{method} {path} -> HTTP {e.code}: {e.read()[:300].decode(errors='replace')}"
+                                 "\nStopped. Re-run the same command: links already imported are skipped.")
+            except urllib.error.URLError as e:
+                if attempt < 3:
+                    time.sleep(2 ** attempt * 2)
+                    continue
+                raise SystemExit(f"{method} {path} -> {e.reason}\n"
+                                 "Stopped. Re-run the same command: links already imported are skipped.")
+        raise SystemExit(f"{method} {path}: no answer after 4 tries")  # unreachable, kept explicit
 
 
 def main():
