@@ -189,11 +189,17 @@ on_exit() {
     echo "== Closing signups on the way out (an earlier step failed)"
     close_signups || echo "signups not confirmed closed. Karakeep has no Traefik route until a deploy with KARAKEEP_DISABLE_SIGNUPS=true and KARAKEEP_TRAEFIK=true finishes: if Komodo shows that deploy still running, wait for it; otherwise set both in Komodo and deploy"
   fi
+  # Owner to-dos collected on the way (no secrets, no domain): repeated as the log's last lines
+  if [ -s /tmp/kk-actions ]; then
+    echo "== STILL TO DO BY HAND"
+    sort -u /tmp/kk-actions
+  fi
   # /tmp/kk-pending (a Komodo update id, not secret) is kept on purpose: a re-run waits for that deploy
-  rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-komodo.py
+  rm -f /tmp/kk-actions /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-komodo.py
   exit "$rc"
 }
 trap on_exit EXIT
+rm -f /tmp/kk-actions  # to-dos from an earlier run are not this run's
 # bash already runs the EXIT trap when SIGTERM/INT/HUP kill it (tested, foreground child or not);
 # these only make the exit status say so. SIGKILL can't be caught by anything.
 trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
@@ -262,8 +268,11 @@ for ip, tok in (("192.168.1.248", os.environ["TECHNITIUM_TOWER_TOKEN"]),
                 print("  FAILED: LAN clients won't resolve it to Traefik")
             ok &= st == "ok"
         elif st != "ok":
-            print(f"  ACTION: add {label} A 192.168.1.224 on docker-prod's Technitium by hand (tailnet clients"
-                  " need it), and renew TECHNITIUM_PROD_TOKEN")
+            action = (f"ACTION: add {label} A 192.168.1.224 on docker-prod's Technitium by hand (tailnet clients:"
+                      " phone app, browser extension, need it), and renew TECHNITIUM_PROD_TOKEN")
+            print(f"  {action}")
+            with open("/tmp/kk-actions", "a") as fh:
+                fh.write(f"- {action}\n")
 
 servers = {s["name"]: s["id"] for s in komodo("read", "ListServers", {"limit": 500})}
 
