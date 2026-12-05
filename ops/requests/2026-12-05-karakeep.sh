@@ -259,12 +259,20 @@ manual() {
   exit 1
 }
 [ -s /tmp/karakeep-owner ] || manual "no ZULIP_ADMIN_EMAIL in the zulip stack env"
-PW=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
-# Saved in CT 101 first, so an account is never created with a password nobody has. pct push options
-# per the Proxmox man page: --perms, --user, --group. The copy on pvehost is removed either way.
-printf '%s\n' "$PW" | PVE 'umask 077; cat > /root/kk-pw || exit 1
-       pct push 101 /root/kk-pw /root/karakeep-initial-password --perms 600 --user 0 --group 0; rc=$?
-       rm -f /root/kk-pw; exit $rc' || manual "could not save a password in CT 101"
+# The password lives in CT 101 before any account can use it. A password left there by an earlier run
+# is reused: if that run's signup reached Karakeep but its answer was lost, the account exists with
+# exactly this password, and the sign-in below finds it.
+PW=$(PVE 'pct exec 101 -- cat /root/karakeep-initial-password' 2>/dev/null | head -n1)
+if [ -n "$PW" ]; then
+  echo "owner: reusing the password an earlier run saved in CT 101"
+else
+  PW=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+  # pct push options per the Proxmox man page: --perms, --user, --group. The copy on pvehost is
+  # removed either way.
+  printf '%s\n' "$PW" | PVE 'umask 077; cat > /root/kk-pw || exit 1
+         pct push 101 /root/kk-pw /root/karakeep-initial-password --perms 600 --user 0 --group 0; rc=$?
+         rm -f /root/kk-pw; exit $rc' || manual "could not save a password in CT 101"
+fi
 # Request body with the password (via stdin: printf is a builtin, so never in any argv) -> root-only file
 printf '%s' "$PW" | python3 -c '
 import json, sys
@@ -284,26 +292,38 @@ for _ in $(seq 1 24); do
   CURL -f -o /dev/null "$K/api/health" 2>/dev/null && break
   sleep 5
 done
-# Better Auth checks Origin against NEXTAUTH_URL. Response not printed.
-code=$(CURL -o /tmp/kk-resp -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
-         -H "Origin: $K" --data-binary @/tmp/kk-body "$K/api/auth/sign-up/email")
-role=$(python3 -c 'import json; print(json.load(open("/tmp/kk-resp")).get("user", {}).get("role", ""))' 2>/dev/null)
-rm -f /tmp/kk-body /tmp/kk-resp
+# auth <sign-up|sign-in>: POST the body, set code and role. Better Auth checks Origin against
+# NEXTAUTH_URL (sign-in ignores the extra "name"). Response not printed.
+auth() {
+  code=$(CURL -o /tmp/kk-resp -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+           -H "Origin: $K" --data-binary @/tmp/kk-body "$K/api/auth/$1/email")
+  role=$(python3 -c 'import json; print(json.load(open("/tmp/kk-resp")).get("user", {}).get("role", ""))' 2>/dev/null)
+  rm -f /tmp/kk-resp
+}
+auth sign-up
+if [ "$code" != 200 ]; then
+  # Maybe the account already exists (an earlier run's lost answer): sign in with the saved password
+  signup_code=$code
+  auth sign-in
+  [ "$code" = 200 ] || code="$signup_code"
+fi
+rm -f /tmp/kk-body
 if [ "$code" = 200 ] && [ "$role" = admin ]; then
   OWNER=created
   PVE 'pct exec 101 -- rm -f /docker/karakeep/.owner-pending'
-  echo "owner: account created as admin (email = Zulip admin email); password in CT 101 /root/karakeep-initial-password"
+  echo "owner: account ready as admin (email = Zulip admin email); password in CT 101 /root/karakeep-initial-password"
 elif [ "$code" = 200 ]; then
   # Karakeep makes only the FIRST signup admin: someone signed up while signups were open
   OWNER=race
   PVE 'pct exec 101 -- rm -f /docker/karakeep/.owner-pending'
-  echo "owner: !!! account created but NOT admin (role '$role'): another account signed up first and is"
-  echo "owner: !!! the ADMIN. Sign in as yourself, but first stop Karakeep (Komodo -> karakeep -> Stop) and"
-  echo "owner: !!! check who it is (docs/karakeep.md, Accounts). Password in CT 101 /root/karakeep-initial-password"
+  echo "owner: !!! your account exists but is NOT admin (role '$role'): another account signed up first"
+  echo "owner: !!! and is the ADMIN. Karakeep is brand new and empty, so start it over (docs/karakeep.md,"
+  echo "owner: !!! Accounts): Komodo -> karakeep -> Stop; CT 101: rm -rf /docker/karakeep/data/*"
+  echo "owner: !!! /docker/karakeep/meilisearch/*; then re-run this request."
 else
   OWNER=failed
-  PVE 'pct exec 101 -- rm -f /root/karakeep-initial-password'
-  echo "owner: signup FAILED (HTTP $code, role '$role'); account not created"
+  # Password file kept: the account may exist with it even though no answer said so
+  echo "owner: signup FAILED (HTTP $code); account not confirmed. Password kept in CT 101 for the re-run"
 fi
 
 echo "== 7. Close signups"
@@ -312,7 +332,7 @@ if [ "$OWNER" = race ]; then
   exit 1
 fi
 if [ "$OWNER" = failed ]; then
-  echo "Signups are closed, but no owner account was created (step 6). Fix the cause above and"
+  echo "Signups are closed, but the owner account is not confirmed (step 6). Fix the cause above and"
   echo "re-run this request: it picks up at step 6."
   exit 1
 fi
