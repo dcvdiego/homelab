@@ -129,6 +129,10 @@ for log in u.get("logs", []):
             err = err.replace(v, "<redacted>")
         print(f"  stage {log.get('stage')}: {err}")
 ok &= bool(u.get("success"))
+
+# Hand the domain to step 5 through a root-only file (not argv, not output)
+fd = os.open("/tmp/karakeep-domain", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.write(fd, domain.encode()); os.close(fd)
 sys.exit(0 if ok else 1)
 PY
 
@@ -138,9 +142,21 @@ PVE 'pct exec 101 -- docker ps --filter name=karakeep --format "{{.Names}}: {{.S
 PVE 'pct exec 101 -- sh -s' <<'SH'
 for i in $(seq 1 60); do
   if docker exec karakeep-web curl -fsS -o /dev/null http://127.0.0.1:3000/api/health 2>/dev/null; then
-    echo "karakeep /api/health: ok"; exit 0
+    echo "karakeep /api/health (container): ok"; exit 0
   fi
   sleep 5
 done
-echo "karakeep /api/health: not ok after 5 min (check: docker logs karakeep-web)"
+echo "karakeep /api/health (container): not ok after 5 min (check: docker logs karakeep-web)"
 SH
+# Through Traefik on docker-prod (the route LAN/tailnet clients take), never out through Cloudflare.
+# The domain isn't printed.
+D=$(cat /tmp/karakeep-domain 2>/dev/null); rm -f /tmp/karakeep-domain
+if [ -n "$D" ] && curl -4 -fsS --max-time 20 --resolve "karakeep.$D:443:192.168.1.224" -o /dev/null \
+     "https://karakeep.$D/api/health"; then
+  echo "karakeep /api/health (through Traefik): ok"
+else
+  echo "karakeep /api/health (through Traefik): FAILED (router or DNS; the app itself may be fine)"
+  exit 1
+fi
+echo "Next: sign up at https://karakeep.\$DOMAIN now (the first account is the admin), check that"
+echo "Admin > Users lists only you, then ask for the PR that sets DISABLE_SIGNUPS=true."
