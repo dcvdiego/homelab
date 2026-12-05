@@ -1,0 +1,36 @@
+#!/bin/sh
+# Push "up" to Uptime Kuma for each check that passes against docker-prod's Technitium over the LAN.
+# Kuma can't do these itself: it runs on docker-prod, and UDP from a container on docker-prod to
+# docker-prod's own LAN IP goes through docker-proxy, which answers from the bridge address
+# (172.19.0.1), so Kuma's resolver drops the reply and times out. Real LAN/tailnet clients take the
+# DNAT path and are fine; this box (LXC 102) is a real LAN client. No push = alert.
+# Tokens: KUMA_PUSH_DNS_PROD_LAN, KUMA_PUSH_DNS_ZONE_LAN in ~/.config/homelab/kuma-push.env (not in chezmoi).
+set -u
+server="${LAN_DNS:-192.168.1.224}"
+# DOMAIN comes from ~/homelab/site.env (gitignored), loaded by the service unit.
+: "${DOMAIN:?DOMAIN not set (site.env)}"
+rc=0
+
+# check <push token> <name> <type>: push up if $server answers, otherwise nothing (and exit non-zero).
+check() {
+  token=$1 name=$2 type=$3
+  # A missing token skips only this check (its monitor alerts), instead of set -u aborting both.
+  if [ -z "$token" ]; then
+    echo "push token for $name not set in kuma-push.env" >&2
+    rc=1
+    return
+  fi
+  answer="$(dig +time=3 +tries=2 +short "@$server" "$name" "$type" | head -1)"
+  if [ -z "$answer" ]; then
+    echo "no answer from $server for $name $type" >&2
+    rc=1
+    return
+  fi
+  # -4: the split-DNS record for status.$DOMAIN is A-only (AAAA goes to Cloudflare Access).
+  curl -4 -fsS -o /dev/null --max-time 10 \
+    "https://status.${DOMAIN}/api/push/${token}?status=up&msg=${name}%3D${answer}&ping=" || rc=1
+}
+
+check "${KUMA_PUSH_DNS_PROD_LAN:-}" example.com A          # recursion works
+check "${KUMA_PUSH_DNS_ZONE_LAN:-}" frigate.homelab.lan A  # local zone is served
+exit $rc

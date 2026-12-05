@@ -1,0 +1,49 @@
+#!/usr/bin/env -S /home/linuxbrew/.linuxbrew/bin/uv run -q --script
+# /// script
+# dependencies = ["paho-mqtt>=2"]
+# ///
+"""Push "up" to Uptime Kuma when Zigbee2MQTT answers a health check over MQTT. No push = alert.
+
+Why: when CT 101 was backed up in suspend mode (paused ~2 min), on resume the Zigbee adapter could
+hit ASH_NCP_FATAL_ERROR and Zigbee2MQTT stopped or hung while its container still showed "Up", and its
+retained bridge/state could still say "online". Backups are in snapshot mode now (no pause, checked
+2026-12-05), but an adapter or Zigbee2MQTT hang can still happen; a fresh health_check response
+catches both.
+Token: KUMA_PUSH_Z2M in ~/.config/homelab/kuma-push.env (not in chezmoi); DOMAIN from ~/homelab/site.env.
+"""
+import json, os, subprocess, sys, threading
+import paho.mqtt.client as mqtt
+
+BROKER = os.environ.get("Z2M_MQTT", "192.168.1.224")  # mosquitto on docker-prod, anonymous
+got, res = threading.Event(), {}
+
+def on_connect(c, _u, _f, rc, _p=None):
+    c.subscribe("zigbee2mqtt/bridge/response/health_check")
+    c.publish("zigbee2mqtt/bridge/request/health_check", "{}")
+
+def on_message(_c, _u, m):
+    try:
+        res.update(json.loads(m.payload))
+    except ValueError:
+        pass
+    got.set()
+
+c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+c.on_connect, c.on_message = on_connect, on_message
+try:
+    c.connect(BROKER, 1883, 10)
+except OSError as e:
+    sys.exit(f"cannot reach MQTT broker {BROKER}: {e}")
+c.loop_start()
+answered = got.wait(15)
+c.loop_stop()
+
+healthy = answered and res.get("status") == "ok" and res.get("data", {}).get("healthy") is True
+if not healthy:
+    sys.exit(f"Zigbee2MQTT not healthy: {res if answered else 'no answer in 15s'}")
+
+# -4: the split-DNS record for status.$DOMAIN is A-only (AAAA goes to Cloudflare Access).
+token = os.environ.get("KUMA_PUSH_Z2M") or sys.exit("push token KUMA_PUSH_Z2M not set in kuma-push.env")
+domain = os.environ.get("DOMAIN") or sys.exit("DOMAIN not set (site.env)")
+sys.exit(subprocess.call(["curl", "-4", "-fsS", "-o", "/dev/null", "--max-time", "10",
+    f"https://status.{domain}/api/push/{token}?status=up&msg=healthy&ping="]))

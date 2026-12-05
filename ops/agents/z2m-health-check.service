@@ -1,0 +1,8 @@
+[Unit]
+Description=Ask Zigbee2MQTT for a health check over MQTT and push to Uptime Kuma
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/homelab/kuma-push.env
+EnvironmentFile=%h/homelab/site.env
+ExecStart=%h/.local/bin/z2m-health-check

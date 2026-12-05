@@ -1,0 +1,13 @@
+[Unit]
+Description=Tailnet DNS check every 5 minutes (Uptime Kuma push monitor)
+
+[Timer]
+# Fixed 5-minute marks, fired within 1 s. OnUnitActiveSec=5min plus the default AccuracySec=1min drifted
+# to about 6 min between pushes, the same as the Kuma push window (360 s), so pushes sometimes landed late.
+OnCalendar=*:0/5
+AccuracySec=1s
+# Catch up once at boot if the box was off at a mark, instead of waiting for the next one.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
