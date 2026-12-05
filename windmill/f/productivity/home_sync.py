@@ -12,8 +12,14 @@ TOPIC = "tasks"
 
 
 def ts(s):
-    # Vikunja: "2026-12-05T10:00:00Z"; zero time "0001-01-01T00:00:00Z" for "never"
-    return datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+    # Vikunja 2.7.1 sends every task timestamp as an ISO string (pkg/models/tasks.go: Created, Updated,
+    # DoneAt, DueDate are time.Time), e.g. "2026-12-05T10:00:00Z"; zero time "0001-01-01T00:00:00Z"
+    # means "never". A number (Unix seconds, as very old Vikunja sent) is accepted too.
+    if not s:
+        return None
+    if isinstance(s, (int, float)):
+        return datetime.fromtimestamp(s, timezone.utc)
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
 MAX_LINES = 40
