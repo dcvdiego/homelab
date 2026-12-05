@@ -73,5 +73,5 @@ secret variable `f/productivity/karakeep_api_key`.
 - Pre-deploy backup (`scripts/pre-deploy-backup.sh karakeep`): stops `karakeep-web` and tars
   `/docker/karakeep/data`. Migrations run at startup with no downgrade, so that copy is the way back.
 - Renovate: Karakeep gets its own PR (label `review`); Chrome and Meilisearch follow the release's
-  `docker/docker-compose.yml` (`scripts/upstream-compose.py`). A Meilisearch version change needs the
+  `docker/docker-compose.yml` (`cmd/upstream-compose`). A Meilisearch version change needs the
   one-time [index upgrade](https://docs.karakeep.app/administration/meilisearch-upgrade).

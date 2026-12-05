@@ -5,19 +5,25 @@ change what runs in CI). Workflow changes are proposed here and moved into place
 
 | File | Goes to | What |
 |---|---|---|
-| `ops-check.yml` | `.github/workflows/ops-check.yml` (new) | Before merge: renders every stack as Komodo's periphery sees it (scripts/check-compose-komodo.py) and runs shellcheck on added or edited ops requests; no secrets, read-only |
-| `release-notes.yml` | `.github/workflows/release-notes.yml` (new) | Comments the official upgrade notes of pending image updates on the Renovate dashboard issue and on PRs that change versions (scripts/release-notes.py) |
+| `image-policy.yml` | `.github/workflows/image-policy.yml` (replaces) | Same jobs, run with the Go tools (`cmd/check-images`, `cmd/upstream-compose`) instead of `scripts/*.py`. The Renovate sync job builds main's `upstream-compose` and passes main's policy, as before |
+| `release-notes.yml` | `.github/workflows/release-notes.yml` (replaces) | Same jobs, with `cmd/release-notes` and `cmd/post-comments`; the PR job builds main's copies |
+| `ops-check.yml` | `.github/workflows/ops-check.yml` (replaces) | `cmd/check-compose-komodo` instead of the Python script, plus gofmt, `go vet` and `go test` for `cmd/` and `internal/` |
 
-From the owner's machine, after the PR that added them is merged:
+All three pin `actions/setup-go` by commit and read the Go version from `go.mod`.
+
+From the owner's machine, after the PR that added them is merged. This also deletes the Python
+scripts they replace, so main never has workflows calling a deleted script:
 
 ```bash
 git switch main && git pull
-git mv -f ops/pending-workflows/<file>.yml .github/workflows/<file>.yml
-git commit -m "Install <file> workflow" && git push
+for f in image-policy release-notes ops-check; do
+  git mv -f ops/pending-workflows/$f.yml .github/workflows/$f.yml
+done
+git rm scripts/{imagelib,check-images,upstream-compose,release-notes,post-comments,check-compose-komodo}.py
+git commit -m "CI: run the Go tools, remove the Python scripts" && git push
 ```
 
-No repository settings change is needed: the workflow asks for write access only to comment
-(`issues: write`, and `pull-requests: write` in the PR job). After installing it, run it once by hand
-(Actions → release-notes → Run workflow) to fill the dashboard issue right away.
+No repository settings change is needed. Afterwards, run release-notes once by hand (Actions →
+release-notes → Run workflow) to check the dashboard comments come out the same.
 
 Leave this README here for the next one.
