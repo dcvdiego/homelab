@@ -60,6 +60,12 @@ def deploy(name):
         if u.get("status") == "Complete":
             break
         time.sleep(5)
+    if u.get("status") != "Complete":
+        # Not a failure: Komodo is still at it (first pulls, the pre-deploy backup). Say so, so nobody
+        # "fixes" a deploy that is about to finish. Counted as not ok for this run.
+        print(f"komodo: deploy {name}: STILL RUNNING after 20 min (update {uid}); check Komodo -> Updates"
+              " before re-running")
+        return False
     print(f"komodo: deploy {name}: {'ok' if u.get('success') else 'FAILED'}")
     # Failed stages: name and error tail only, every stack env value redacted (results are agent-readable)
     vals = [v.strip() for v in env_of(name).values() if len(v.strip()) >= 4]
@@ -126,7 +132,7 @@ on_exit() {
   rc=$?
   if [ "$OPEN" = yes ]; then
     echo "== Closing signups on the way out (an earlier step failed)"
-    close_signups || echo "signups still open (Karakeep has no Traefik route, so unreachable): set KARAKEEP_DISABLE_SIGNUPS=true and KARAKEEP_TRAEFIK=true in Komodo, deploy"
+    close_signups || echo "signups not confirmed closed. Karakeep has no Traefik route until a deploy with KARAKEEP_DISABLE_SIGNUPS=true and KARAKEEP_TRAEFIK=true finishes: if Komodo shows that deploy still running, wait for it; otherwise set both in Komodo and deploy"
   fi
   rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-komodo.py
   exit "$rc"
