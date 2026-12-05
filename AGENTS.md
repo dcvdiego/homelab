@@ -238,10 +238,12 @@ homelab/
 │                          #   pending-workflows/: workflow changes for the owner to move into .github/
 ├── .github/workflows/     # apply.yml: applies approved PRs on the self-hosted runner; pr-agent.yml;
 │                          #   image-policy.yml; release-notes.yml (until the owner installs it from
-│                          #   ops/pending-workflows/, run scripts/release-notes.py locally)
-├── scripts/               # helpers (Kuma monitors, Technitium, restore test, Warpgate) and the image policy
-│                          #   checks: check-images.py, upstream-compose.py, image-policy.json; release-notes.py
-│                          #   (upgrade notes for pending updates) + post-comments.py
+│                          #   ops/pending-workflows/, run `go run ./cmd/release-notes` locally)
+├── cmd/, internal/        # CI tools, in Go (standard library only; never Python): check-images,
+│                          #   upstream-compose, release-notes (upgrade notes for pending updates) +
+│                          #   post-comments, check-compose-komodo, image-digest. `go test ./...`
+├── scripts/               # helpers (Kuma monitors, Technitium, restore test, Warpgate) and
+│                          #   image-policy.json (what the image checks enforce)
 ├── docs/                  # design notes: agent access, networking/DNS, agents box, Komodo migration
 └── terraform/             # Proxmox IaC (WIP)
 ```
@@ -288,7 +290,7 @@ Credentials go in a `terraform.tfvars` (gitignored).
 
 Every image runs the version **its own project's docs** say to run, pinned, and updated through
 Renovate PRs. The rules per image and why: [docs/image-versions.md](docs/image-versions.md). CI
-(`scripts/check-images.py`) fails a PR that breaks any of this, so do it before opening the PR:
+(`cmd/check-images`) fails a PR that breaks any of this, so do it before opening the PR:
 
 1. **Read the project's install and upgrade docs** (not a blog post, not memory). Note: the image the
    docs name (registry and repo), its tag scheme, whether it ships its own compose file with
@@ -300,7 +302,7 @@ Renovate PRs. The rules per image and why: [docs/image-versions.md](docs/image-v
 3. **Pin every image as `repo:<exact version>@sha256:<digest>`**: the version the docs recommend (or the
    one you deploy), never `latest`/`stable`/`main` or a bare major (`:2`), and no `${VARS}` in `image:`
    (Renovate can't read them). Companions keep the upstream tag (`postgres:16-alpine@sha256:…`). Get the
-   digest without pulling: `python3 -c "import sys; sys.path.insert(0,'scripts'); from imagelib import digest_of; print(digest_of('<repo>', '<tag>'))"`.
+   digest without pulling: `go run ./cmd/image-digest <repo> <tag>`.
 4. **Add a row to `docs/image-versions.md`** for each new image: stacks, kind (review / batch /
    sequential / companion / db), what the docs say, and the link you read.
 5. **Classify it in `renovate.json`**: add it to the weekly-batch or the review rule; a `versioning`
@@ -309,13 +311,13 @@ Renovate PRs. The rules per image and why: [docs/image-versions.md](docs/image-v
    `scripts/image-policy.json` if the docs forbid skipping releases.
    **Release notes source:** add the image under `"release_notes"` in `scripts/image-policy.json`:
    where the project publishes its upgrade notes (GitHub releases, a changelog file, a per-version
-   upgrade page; kinds in `scripts/release-notes.py`). Prefer the project's own upgrade or
+   upgrade page; kinds in `cmd/release-notes/main.go`). Prefer the project's own upgrade or
    breaking-changes page over a generic changelog. Check it with
-   `python3 scripts/release-notes.py --base origin/main` after bumping the tag locally.
+   `go run ./cmd/release-notes --base origin/main` after bumping the tag locally.
 6. **Back up before deploys** if it holds data that matters: add the stack to
    `scripts/pre-deploy-backup.sh` and to the ops request that sets Komodo's pre-deploy command
    ([docs/backups.md](docs/backups.md#pre-deploy-backups)).
-7. Run `python3 scripts/check-images.py` and `python3 scripts/upstream-compose.py` locally; both must pass.
+7. Run `go run ./cmd/check-images` and `go run ./cmd/upstream-compose` locally; both must pass.
 
 **Updating an image by hand** (instead of waiting for Renovate): same rules. Read the release notes of
 every version in between, follow the docs' upgrade path (never skip a release line where the docs say
