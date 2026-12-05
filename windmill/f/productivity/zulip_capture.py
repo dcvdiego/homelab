@@ -16,7 +16,8 @@ import re
 import wmill
 from f.productivity.lib import ZULIP_MARK, Karakeep, Vikunja, Zulip, cfg
 
-MENTION = re.compile(r"@_?\*\*[^*]+\*\*")
+# @**Full Name** or @**Full Name|123** (the _ variant is a silent mention)
+MENTION = re.compile(r"@_?\*\*([^*|]+)(?:\|(\d+))?\*\*")
 URL_ONLY = re.compile(r"^<?(https?://\S+?)>?$")
 HELP = ("I save things for you:\n"
         "- any text → a task (Me if you DM me, Home if it's in a stream)\n"
@@ -25,9 +26,19 @@ HELP = ("I save things for you:\n"
         "Notes to the vault come later (phase 3).")
 
 
-def parse(content: str, *, is_owner: bool, in_stream: bool):
+def strip_bot(content: str, bot_id=None, bot_name=None) -> str:
+    """Drop the mention of the bot itself; anyone else mentioned stays in the text as @Name."""
+    def one(m):
+        name, uid = m.group(1).strip(), m.group(2)
+        is_bot = (uid is not None and bot_id is not None and int(uid) == bot_id) or \
+                 (bot_name is not None and name == bot_name) or (bot_id is None and bot_name is None)
+        return "" if is_bot else f"@{name}"
+    return re.sub(r"\s{2,}", " ", MENTION.sub(one, content)).strip()
+
+
+def parse(content: str, *, is_owner: bool, in_stream: bool, bot_id=None, bot_name=None):
     """-> (action, project_key, text). action: task | link | help | ignore."""
-    text = MENTION.sub("", content).strip()
+    text = strip_bot(content, bot_id, bot_name)
     if not text:
         return "ignore", None, ""
     if text.lower() in ("help", "?"):
@@ -55,7 +66,8 @@ def message_link(c, msg):
 
 def handle(c, z, msg, vik, kk):
     is_owner = msg["sender_id"] == c["owner_zulip_id"]
-    action, project, text = parse(msg["content"], is_owner=is_owner, in_stream=msg["type"] == "stream")
+    action, project, text = parse(msg["content"], is_owner=is_owner, in_stream=msg["type"] == "stream",
+                                  bot_id=z.me, bot_name=getattr(z, "me_name", None))
     if action == "ignore":
         return "ignored"
     if action == "help":
@@ -77,7 +89,9 @@ def handle(c, z, msg, vik, kk):
 def main():
     c = cfg()
     z = Zulip(c)
-    me = z.me = z.get("/users/me")["user_id"]
+    who = z.get("/users/me")
+    me = z.me = who["user_id"]
+    z.me_name = who.get("full_name")
     state = wmill.get_state() or {}
     last = state.get("last_id")
     if last is None:
