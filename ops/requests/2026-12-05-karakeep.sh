@@ -363,14 +363,19 @@ K="https://karakeep.$D"
 CURL() { curl -4 -sS --max-time 20 --resolve "karakeep.$D:443:192.168.1.224" "$@"; }
 # Traefik only routes to karakeep-web once Docker reports it healthy (not while "starting"), which
 # lags the app's own health by up to a minute after a deploy: the first apply got a 404 here.
+# A real 2-minute deadline: each try is capped at 10 s, so a hanging connection can't stretch it.
 wait_traefik() {
-  [ -n "$D" ] || return 1
-  for _ in $(seq 1 24); do
-    CURL -f -o /dev/null "$K/api/health" 2>/dev/null && return 0
+  local end=$((SECONDS + 120))
+  while [ "$SECONDS" -lt "$end" ]; do
+    CURL -f --max-time 10 -o /dev/null "$K/api/health" 2>/dev/null && return 0
     sleep 5
   done
   return 1
 }
+if [ -z "$D" ]; then
+  echo "karakeep /api/health (through Traefik): not checked, the domain wasn't saved by step 3+4"
+  exit 1
+fi
 if wait_traefik; then
   echo "karakeep /api/health (through Traefik): ok"
 else
