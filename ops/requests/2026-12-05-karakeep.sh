@@ -9,14 +9,67 @@
 #    already reaches Traefik, behind Cloudflare Access (like windmill).
 # 4. Komodo: stack "karakeep" on docker-prod from git (docker-compose/karakeep, Pre Deploy =
 #    scripts/pre-deploy-backup.sh karakeep), env DOMAIN (copied from the traefik stack, never printed),
-#    NEXTAUTH_SECRET and MEILI_MASTER_KEY (generated here, never printed). An existing stack is left
-#    alone (new secrets would log everyone out and lock Meilisearch's existing index). Deploy.
+#    NEXTAUTH_SECRET and MEILI_MASTER_KEY (generated here, never printed), KARAKEEP_DISABLE_SIGNUPS=false
+#    (only until step 6). An existing stack is left alone (new secrets would log everyone out and lock
+#    Meilisearch's existing index). Deploy.
+# 5. Health: inside the container, then through Traefik (the route LAN/tailnet clients take).
+# 6. Owner account: Karakeep makes the first signup the admin and has no "first user only" mode, so
+#    this request signs the owner up itself, seconds after the deploy: email = the Zulip stack's
+#    ZULIP_ADMIN_EMAIL (never printed), name "Owner", a random password saved first in CT 101
+#    /root/karakeep-initial-password (mode 600, never printed). Change both in Karakeep after signing in.
+# 7. Close signups: KARAKEEP_DISABLE_SIGNUPS=true in the stack env, redeploy, check the container sees it.
+#    Steps 6-7 run only while the env still says false, so a re-run changes nothing.
 #
-# Undo: Komodo -> Stacks -> karakeep -> Destroy, delete the stack; CT 101 `rm -r /docker/karakeep`;
-# `docker exec ollama ollama rm gemma3:4b`; delete both records on both Technitium instances
-# (/api/zones/records/delete).
+# Undo: Komodo -> Stacks -> karakeep -> Destroy, delete the stack; CT 101 `rm -r /docker/karakeep
+# /root/karakeep-initial-password`; `docker exec ollama ollama rm gemma3:4b`; delete both records on
+# both Technitium instances (/api/zones/records/delete).
 set -u
 PVE() { ssh -F "$OPS_SSH_CONFIG" pve "$@"; }
+umask 077
+trap 'rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-komodo.py' EXIT
+
+# Komodo helpers shared by the Python steps (root-only file, removed on exit)
+cat > /tmp/kk-komodo.py <<'PY'
+import json, os, secrets, sys, time, urllib.parse, urllib.request
+
+def call(url, data=None, headers=None, method=None, timeout=60):
+    req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read() or "null")
+
+def komodo(kind, typ, params, timeout=60):
+    return call(f"{os.environ['KOMODO_URL']}/{kind}/{typ}", json.dumps(params).encode(),
+                {"Content-Type": "application/json", "x-api-key": os.environ["KOMODO_API_KEY"],
+                 "x-api-secret": os.environ["KOMODO_API_SECRET"]}, "POST", timeout)
+
+def env_of(stack):
+    env = komodo("read", "GetStack", {"stack": stack})["config"].get("environment", "")
+    return dict(l.split("=", 1) for l in env.splitlines() if "=" in l and not l.lstrip().startswith("#"))
+
+def deploy(name):
+    uid = komodo("execute", "DeployStack", {"stack": name}, timeout=300)["_id"]["$oid"]
+    u = {}
+    for _ in range(240):
+        u = komodo("read", "GetUpdate", {"id": uid})
+        if u.get("status") == "Complete":
+            break
+        time.sleep(5)
+    print(f"komodo: deploy {name}: {'ok' if u.get('success') else 'FAILED'}")
+    # Failed stages: name and error tail only, every stack env value redacted (results are agent-readable)
+    vals = [v.strip() for v in env_of(name).values() if len(v.strip()) >= 4]
+    for log in u.get("logs", []):
+        if not log.get("success"):
+            err = (log.get("stderr") or "")[-1500:]
+            for v in vals:
+                err = err.replace(v, "<redacted>")
+            print(f"  stage {log.get('stage')}: {err}")
+    return bool(u.get("success"))
+
+def secret_file(path, value):
+    # root-only file for the bash steps: never argv, never output
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, value.encode()); os.close(fd)
+PY
 
 echo "== 1. CT 101: directories"
 if PVE 'pct exec 101 -- sh -s' <<'SH'
@@ -46,22 +99,7 @@ fi
 
 echo "== 3+4. DNS, Komodo stack, deploy"
 python3 - <<'PY' || exit 1
-import json, os, secrets, sys, time, urllib.parse, urllib.request
-
-def call(url, data=None, headers=None, method=None, timeout=60):
-    req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read() or "null")
-
-def komodo(kind, typ, params, timeout=60):
-    return call(f"{os.environ['KOMODO_URL']}/{kind}/{typ}", json.dumps(params).encode(),
-                {"Content-Type": "application/json", "x-api-key": os.environ["KOMODO_API_KEY"],
-                 "x-api-secret": os.environ["KOMODO_API_SECRET"]}, "POST", timeout)
-
-def env_of(stack):
-    env = komodo("read", "GetStack", {"stack": stack})["config"].get("environment", "")
-    return dict(l.split("=", 1) for l in env.splitlines() if "=" in l and not l.lstrip().startswith("#"))
-
+exec(open("/tmp/kk-komodo.py").read())
 ok = True
 NAME, SERVER, RUN_DIR = "karakeep", "docker-prod", "docker-compose/karakeep"
 PRE = "sh ../../scripts/pre-deploy-backup.sh karakeep"
@@ -70,7 +108,7 @@ stacks = {s["name"] for s in komodo("read", "ListStacks", {"limit": 500})}
 # DOMAIN: the one Traefik serves (its certificate covers *.$DOMAIN). Never printed.
 domain = env_of("traefik").get("DOMAIN", "").strip() if "traefik" in stacks else ""
 if not domain:
-    sys.exit("DOMAIN: not found in the traefik stack's env; nothing changed in Komodo or DNS")
+    sys.exit("DOMAIN: not found in the traefik stack env; nothing changed in Komodo or DNS")
 
 for ip, tok in (("192.168.1.248", os.environ["TECHNITIUM_TOWER_TOKEN"]),
                 ("192.168.1.224", os.environ["TECHNITIUM_PROD_TOKEN"])):
@@ -82,15 +120,15 @@ for ip, tok in (("192.168.1.248", os.environ["TECHNITIUM_TOWER_TOKEN"]),
         except Exception as e:
             st = f"error ({e.__class__.__name__})"
         print(f"technitium {ip}: {label} -> 192.168.1.224: {st}")
-        # LAN and the agents box resolve through docker-tower: that one must succeed. docker-prod's
+        # LAN and the agents box resolve through docker-tower: that one must succeed. docker-prod
         # instance (tailnet DNS) only warns.
         if ip == "192.168.1.248":
             ok &= st == "ok"
         elif st != "ok":
-            print("  WARNING: record missing on 192.168.1.224 (tailnet clients won't resolve it locally)")
+            print("  WARNING: record missing on 192.168.1.224 (tailnet clients will not resolve it locally)")
 
 if NAME in stacks:
-    print("komodo: stack 'karakeep' already exists; config and secrets left as they are")
+    print("komodo: stack karakeep already exists; config and secrets left as they are")
 else:
     servers = {s["name"]: s["id"] for s in komodo("read", "ListServers", {"limit": 500})}
     if SERVER not in servers:
@@ -100,39 +138,27 @@ else:
               "run_directory": RUN_DIR, "file_paths": ["docker-compose.yml"],
               "env_file_path": ".env",
               "environment": (f"DOMAIN={domain}\nNEXTAUTH_SECRET={secrets.token_hex(32)}\n"
-                              f"MEILI_MASTER_KEY={secrets.token_hex(32)}\n"),
+                              f"MEILI_MASTER_KEY={secrets.token_hex(32)}\nKARAKEEP_DISABLE_SIGNUPS=false\n"),
               "pre_deploy": {"path": "", "command": PRE},
               "auto_pull": False, "webhook_enabled": False, "send_alerts": True}
     komodo("write", "CreateStack", {"name": NAME, "config": config})
     got = komodo("read", "GetStack", {"stack": NAME})["config"]
     good = (got.get("run_directory") == RUN_DIR and (got.get("pre_deploy") or {}).get("command") == PRE
-            and "NEXTAUTH_SECRET=" in got.get("environment", "")
-            and "MEILI_MASTER_KEY=" in got.get("environment", ""))
-    print(f"komodo: stack 'karakeep' created: {'ok' if good else 'FAILED (config reads back different)'}")
+            and all(k + "=" in got.get("environment", "")
+                    for k in ("NEXTAUTH_SECRET", "MEILI_MASTER_KEY", "KARAKEEP_DISABLE_SIGNUPS")))
+    print(f"komodo: stack karakeep created: {'ok' if good else 'FAILED (config reads back different)'}")
     if not good:
         sys.exit(1)
 
-uid = komodo("execute", "DeployStack", {"stack": NAME}, timeout=300)["_id"]["$oid"]
-u = {}
-for _ in range(240):
-    u = komodo("read", "GetUpdate", {"id": uid})
-    if u.get("status") == "Complete":
-        break
-    time.sleep(5)
-print(f"komodo: deploy karakeep: {'ok' if u.get('success') else 'FAILED'}")
-# Failed stages: name and error tail only, every stack env value redacted (results are agent-readable)
-vals = [v.strip() for v in env_of(NAME).values() if len(v.strip()) >= 4]
-for log in u.get("logs", []):
-    if not log.get("success"):
-        err = (log.get("stderr") or "")[-1500:]
-        for v in vals:
-            err = err.replace(v, "<redacted>")
-        print(f"  stage {log.get('stage')}: {err}")
-ok &= bool(u.get("success"))
-
-# Hand the domain to step 5 through a root-only file (not argv, not output)
-fd = os.open("/tmp/karakeep-domain", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-os.write(fd, domain.encode()); os.close(fd)
+ok &= deploy(NAME)
+secret_file("/tmp/karakeep-domain", domain)
+# Steps 6-7 only while signups are still open (first run, or a run that stopped before closing them)
+if env_of(NAME).get("KARAKEEP_DISABLE_SIGNUPS", "true").strip() == "false":
+    owner = env_of("zulip").get("ZULIP_ADMIN_EMAIL", "").strip() if "zulip" in stacks else ""
+    if owner:
+        secret_file("/tmp/karakeep-owner", owner)
+    else:
+        print("owner email: ZULIP_ADMIN_EMAIL not found in the zulip stack env")
 sys.exit(0 if ok else 1)
 PY
 
@@ -148,15 +174,76 @@ for i in $(seq 1 60); do
 done
 echo "karakeep /api/health (container): not ok after 5 min (check: docker logs karakeep-web)"
 SH
-# Through Traefik on docker-prod (the route LAN/tailnet clients take), never out through Cloudflare.
-# The domain isn't printed.
-D=$(cat /tmp/karakeep-domain 2>/dev/null); rm -f /tmp/karakeep-domain
-if [ -n "$D" ] && curl -4 -fsS --max-time 20 --resolve "karakeep.$D:443:192.168.1.224" -o /dev/null \
-     "https://karakeep.$D/api/health"; then
+# Through Traefik on docker-prod, never out through Cloudflare. The domain isn't printed.
+D=$(cat /tmp/karakeep-domain 2>/dev/null)
+K="https://karakeep.$D"
+CURL() { curl -4 -sS --max-time 20 --resolve "karakeep.$D:443:192.168.1.224" "$@"; }
+if [ -n "$D" ] && CURL -f -o /dev/null "$K/api/health"; then
   echo "karakeep /api/health (through Traefik): ok"
 else
   echo "karakeep /api/health (through Traefik): FAILED (router or DNS; the app itself may be fine)"
   exit 1
 fi
-echo "Next: sign up at https://karakeep.\$DOMAIN now (the first account is the admin), check that"
-echo "Admin > Users lists only you, then ask for the PR that sets DISABLE_SIGNUPS=true."
+
+if [ ! -s /tmp/karakeep-owner ]; then
+  echo "== 6+7. Owner account, close signups: skipped (signups already closed, or no owner email)"
+  echo "If the owner email was missing: sign up at https://karakeep.\$DOMAIN yourself now, then set"
+  echo "KARAKEEP_DISABLE_SIGNUPS=true in the Komodo stack env and redeploy."
+  exit 0
+fi
+
+echo "== 6. Owner account"
+PW=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+# Saved in CT 101 first, so an account is never created with a password nobody has
+if ! printf '%s\n' "$PW" | PVE 'set -e; umask 077; cat > /root/kk-pw
+       pct push 101 /root/kk-pw /root/karakeep-initial-password --perms 600 --user 0 --group 0
+       rm -f /root/kk-pw'; then
+  echo "owner: could not save a password in CT 101; account not created, signups left OPEN"
+  exit 1
+fi
+python3 - "$PW" <<'PY'
+import json, sys
+email = open("/tmp/karakeep-owner").read().strip()
+with open("/tmp/kk-body", "w") as f:
+    json.dump({"email": email, "password": sys.argv[1], "name": "Owner"}, f)
+PY
+# Better Auth checks Origin against NEXTAUTH_URL. Body via a root-only file, response not printed.
+code=$(CURL -o /tmp/kk-resp -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+         -H "Origin: $K" --data-binary @/tmp/kk-body "$K/api/auth/sign-up/email")
+role=$(python3 -c 'import json; print(json.load(open("/tmp/kk-resp")).get("user", {}).get("role", ""))' 2>/dev/null)
+rm -f /tmp/kk-body /tmp/kk-resp
+if [ "$code" = 200 ] && [ "$role" = admin ]; then
+  echo "owner: account created as admin (email = Zulip admin email); password in CT 101 /root/karakeep-initial-password"
+elif [ "$code" = 422 ] || [ "$code" = 400 ]; then
+  PVE 'pct exec 101 -- rm -f /root/karakeep-initial-password'
+  echo "owner: signup refused with HTTP $code (account most likely exists from an earlier run); closing signups anyway"
+else
+  PVE 'pct exec 101 -- rm -f /root/karakeep-initial-password'
+  echo "owner: signup FAILED (HTTP $code, role '$role'); signups left OPEN: sign up yourself, then close them"
+  exit 1
+fi
+
+echo "== 7. Close signups"
+python3 - <<'PY' || { echo "signups still OPEN: set KARAKEEP_DISABLE_SIGNUPS=true in Komodo and redeploy"; exit 1; }
+exec(open("/tmp/kk-komodo.py").read())
+NAME = "karakeep"
+stack = komodo("read", "GetStack", {"stack": NAME})
+sid = stack.get("_id") or NAME
+sid = sid.get("$oid", NAME) if isinstance(sid, dict) else sid
+lines = stack["config"].get("environment", "").splitlines()
+new = "\n".join("KARAKEEP_DISABLE_SIGNUPS=true" if l.startswith("KARAKEEP_DISABLE_SIGNUPS=") else l
+                for l in lines) + "\n"
+komodo("write", "UpdateStack", {"id": sid, "config": {"environment": new}})
+if env_of(NAME).get("KARAKEEP_DISABLE_SIGNUPS", "").strip() != "true":
+    sys.exit("komodo: env did not take KARAKEEP_DISABLE_SIGNUPS=true; signups still OPEN")
+print("komodo: KARAKEEP_DISABLE_SIGNUPS=true")
+sys.exit(0 if deploy(NAME) else 1)
+PY
+if [ "$(PVE 'pct exec 101 -- docker exec karakeep-web printenv DISABLE_SIGNUPS' 2>/dev/null)" = true ]; then
+  echo "signups: closed (karakeep-web sees DISABLE_SIGNUPS=true)"
+else
+  echo "signups: container does not show DISABLE_SIGNUPS=true yet; check the deploy above"
+  exit 1
+fi
+echo "Next: sign in at https://karakeep.\$DOMAIN with the Zulip admin email and the password from"
+echo "CT 101 /root/karakeep-initial-password, change the password and name, then delete that file."

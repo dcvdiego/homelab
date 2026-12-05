@@ -58,7 +58,6 @@
         "pragent/pr-agent",
         "/^(docker\\.io/(library/)?)?(postgres|redis|mariadb|couchdb|influxdb|memcached|rabbitmq)$/",
         "zulip/zulip-postgresql",
-        "ghcr.io/karakeep-app/karakeep-chrome",
         "getmeili/meilisearch"
       ],
       "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
@@ -201,7 +200,11 @@
       "prBodyNotes": ["**Windmill**: server, workers and windmill-extra on the same version (grouped PR); postgres follows the release's docker-compose.yml (CI syncs it). Migrations run on their own at startup and there's no documented downgrade: the Komodo pre-deploy takes a pg_dumpall first, and that dump is the way back. Read the release notes for breaking changes (CHANGELOG `BREAKING`). Docs: https://www.windmill.dev/docs/advanced/self_host"]
     },
     {
-      "matchPackageNames": ["ghcr.io/karakeep-app/karakeep"],
+      "description": "Karakeep and its Chrome image in one reviewed PR. Chrome tracks the moving :release tag, so a digest update there is a new version: it never goes in the unreviewed batch.",
+      "matchPackageNames": ["ghcr.io/karakeep-app/karakeep", "ghcr.io/karakeep-app/karakeep-chrome"],
+      "groupName": "Karakeep",
+      "groupSlug": "karakeep",
+      "addLabels": ["review"],
       "sourceUrl": "https://github.com/karakeep-app/karakeep",
       "prBodyNotes": ["**Karakeep**: read the release notes for config changes; `/data` (SQLite + assets) is backed up by the Komodo pre-deploy. Chrome and Meilisearch follow the release's docker/docker-compose.yml (CI syncs them); a Meilisearch version change needs the one-time index upgrade (https://docs.karakeep.app/administration/meilisearch-upgrade)."]
     },

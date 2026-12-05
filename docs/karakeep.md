@@ -15,11 +15,12 @@ created by `ops/requests/2026-12-05-karakeep.sh`. Version 0.35.0, set up from th
   covers it).
 - The phone app and browser extension use the API, which Access blocks: use them on LAN or with
   Tailscale on. A bypass policy would expose the crawler (below) to the internet: don't add one.
-- **Accounts:** Karakeep's own auth. The first account to sign up is the admin, and Karakeep has no
-  "first user only" mode, so signups are open from the deploy until you close them (LAN/tailnet only;
-  Access blocks the internet). Sign up **right after the deploy**, check Admin → Users lists only
-  you, then close signups: `DISABLE_SIGNUPS: "true"` in the compose (a one-line PR). More accounts
-  later: Admin → Users → create user, which works with signups closed.
+- **Accounts:** Karakeep's own auth. The first account to sign up becomes the admin, and Karakeep has
+  no "first user only" mode, so signups are **closed by default** (`KARAKEEP_DISABLE_SIGNUPS`, true
+  unless the stack env says otherwise). The ops request opened them only for the seconds it took to
+  create the owner account: email = the Zulip admin email, password in CT 101
+  `/root/karakeep-initial-password`. Sign in, change the name and password, then delete that file.
+  More accounts: Admin → Users → create user (works with signups closed).
 
 ## Layout
 
