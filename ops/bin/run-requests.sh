@@ -53,5 +53,11 @@ for r in "${requests[@]}"; do
     code=$?; rc=1; chmod 644 "$log"
     echo "::error::$r failed with exit $code (output: /docker/ops/results/$GITHUB_RUN_ID/)"
   fi
+  # A request that leaves something for the owner to do by hand says so in lines starting "ACTION:"
+  # (in its log only: they may name hosts). The public job log gets a count, never the lines.
+  n=$({ grep -E '^[[:space:]-]*ACTION:' "$log" || true; } | sed -E 's/^[[:space:]-]*//' | sort -u | grep -c . || true)
+  if [ "$n" -gt 0 ]; then
+    echo "::warning::$r: $n step(s) to do by hand (ACTION lines in /docker/ops/results/$GITHUB_RUN_ID/)"
+  fi
 done
 exit $rc

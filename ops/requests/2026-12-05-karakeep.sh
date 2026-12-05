@@ -48,9 +48,17 @@ def komodo(kind, typ, params, timeout=60):
                 {"Content-Type": "application/json", "x-api-key": os.environ["KOMODO_API_KEY"],
                  "x-api-secret": os.environ["KOMODO_API_SECRET"]}, "POST", timeout)
 
+def unquote(v):
+    # Komodo keeps env values as typed: the traefik stack has DOMAIN='…' (quotes and all), which made
+    # the Windmill request's $DOMAIN records fail (2026-11-25-windmill-fixup.sh)
+    v = v.strip()
+    return v[1:-1] if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"" else v
+
+
 def env_of(stack):
     env = komodo("read", "GetStack", {"stack": stack})["config"].get("environment", "")
-    return dict(l.split("=", 1) for l in env.splitlines() if "=" in l and not l.lstrip().startswith("#"))
+    return {k.strip(): unquote(v) for k, v in (l.split("=", 1) for l in env.splitlines()
+                                               if "=" in l and not l.lstrip().startswith("#"))}
 
 PENDING = "/tmp/kk-pending"  # id of a deploy that was still running when we stopped waiting
 
@@ -181,11 +189,17 @@ on_exit() {
     echo "== Closing signups on the way out (an earlier step failed)"
     close_signups || echo "signups not confirmed closed. Karakeep has no Traefik route until a deploy with KARAKEEP_DISABLE_SIGNUPS=true and KARAKEEP_TRAEFIK=true finishes: if Komodo shows that deploy still running, wait for it; otherwise set both in Komodo and deploy"
   fi
+  # Owner to-dos collected on the way (no secrets, no domain): repeated as the log's last lines
+  if [ -s /tmp/kk-actions ]; then
+    echo "== STILL TO DO BY HAND"
+    sort -u /tmp/kk-actions
+  fi
   # /tmp/kk-pending (a Komodo update id, not secret) is kept on purpose: a re-run waits for that deploy
-  rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-komodo.py
+  rm -f /tmp/kk-actions /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-komodo.py
   exit "$rc"
 }
 trap on_exit EXIT
+rm -f /tmp/kk-actions  # to-dos from an earlier run are not this run's
 # bash already runs the EXIT trap when SIGTERM/INT/HUP kill it (tested, foreground child or not);
 # these only make the exit status say so. SIGKILL can't be caught by anything.
 trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
@@ -245,16 +259,54 @@ for ip, tok in (("192.168.1.248", os.environ["TECHNITIUM_TOWER_TOKEN"]),
         except Exception as e:
             st = f"error ({e.__class__.__name__})"
         print(f"technitium {ip}: {label} -> 192.168.1.224: {st}")
-        # Both must succeed: docker-tower answers the LAN, docker-prod the tailnet, and the tailnet is how
-        # the phone app and browser extension reach Karakeep (through Cloudflare, Access blocks the API).
-        if st != "ok":
-            print(f"  FAILED: without it, {'LAN' if ip == '192.168.1.248' else 'tailnet'} clients don't resolve it to Traefik")
-        ok &= st == "ok"
+        # Required on docker-tower (the LAN and the agents box resolve through it). docker-prod's instance
+        # is the tailnet's DNS, which the phone app and browser extension need (through Cloudflare,
+        # Access blocks the API), but its token in this repo's secrets is rejected ("invalid-token" in
+        # every request so far): not blocking, but named, so it gets added by hand.
+        if ip == "192.168.1.248":
+            if st != "ok":
+                print("  FAILED: LAN clients won't resolve it to Traefik")
+            ok &= st == "ok"
+        elif st != "ok":
+            action = (f"ACTION: add {label} A 192.168.1.224 on docker-prod's Technitium by hand (tailnet clients:"
+                      " phone app, browser extension, need it), and renew TECHNITIUM_PROD_TOKEN")
+            print(f"  {action}")
+            with open("/tmp/kk-actions", "a") as fh:
+                fh.write(f"- {action}\n")
+
+servers = {s["name"]: s["id"] for s in komodo("read", "ListServers", {"limit": 500})}
+
+
+def config_problems(got):
+    """Fields this request sets that don't read back as set: names, and the non-secret values seen."""
+    want = {"run_directory": RUN_DIR, "repo": "dcvdiego/homelab", "branch": "main",
+            "file_paths": ["docker-compose.yml"]}
+    bad = [f"{k}={got.get(k)!r} (want {v!r})" for k, v in want.items() if got.get(k) != v]
+    # Komodo stores the command with a trailing newline (seen in 2026-12-03-tfstate-db-finish's
+    # report): that's what failed this check for windmill, tfstate and the first karakeep run
+    if ((got.get("pre_deploy") or {}).get("command") or "").strip() != PRE:
+        bad.append(f"pre_deploy.command={(got.get('pre_deploy') or {}).get('command')!r} (want {PRE!r})")
+    if got.get("server_id") != servers.get(SERVER):
+        names = [n for n, i in servers.items() if i == got.get("server_id")]
+        bad.append(f"server_id is {names[0] if names else 'no known server'!r} (want {SERVER!r};"
+                   f" id types: got {type(got.get('server_id')).__name__}, list {type(servers.get(SERVER)).__name__})")
+    env = got.get("environment", "")
+    bad += [f"environment lacks {k}" for k in ("DOMAIN", "NEXTAUTH_SECRET", "MEILI_MASTER_KEY", "KARAKEEP_DISABLE_SIGNUPS")
+            if not any(l.startswith(k + "=") for l in env.splitlines())]
+    return bad
+
 
 if NAME in stacks:
-    print("komodo: stack karakeep already exists; config, secrets and accounts left as they are")
+    # Made by an earlier run: secrets and accounts are left as they are, but its config is checked
+    # (an earlier run may have stopped right after creating it because of exactly this check)
+    bad = config_problems(komodo("read", "GetStack", {"stack": NAME})["config"])
+    print("komodo: stack karakeep already exists; config " + ("ok" if not bad else "DIFFERS:"))
+    for b in bad:
+        print(f"  {b}")
+    if bad:
+        sys.exit("komodo: not deploying; fix those in Komodo -> Stacks -> karakeep -> Config (or delete the"
+                 " stack, never deployed, and re-run)")
 else:
-    servers = {s["name"]: s["id"] for s in komodo("read", "ListServers", {"limit": 500})}
     if SERVER not in servers:
         sys.exit(f"komodo: server {SERVER} not found; stack not created")
     config = {"server_id": servers[SERVER], "project_name": NAME,
@@ -266,17 +318,14 @@ else:
               "pre_deploy": {"path": "", "command": PRE},
               "auto_pull": False, "webhook_enabled": False, "send_alerts": True}
     komodo("write", "CreateStack", {"name": NAME, "config": config})
-    got = komodo("read", "GetStack", {"stack": NAME})["config"]
     # Every field this request set reads back as set (so a field-name or id-format mismatch shows here,
-    # before any deploy, not at deploy time)
-    good = (got.get("run_directory") == RUN_DIR and (got.get("pre_deploy") or {}).get("command") == PRE
-            and got.get("server_id") == servers[SERVER] and got.get("repo") == "dcvdiego/homelab"
-            and got.get("branch") == "main" and got.get("file_paths") == ["docker-compose.yml"]
-            and all(k + "=" in got.get("environment", "")
-                    for k in ("NEXTAUTH_SECRET", "MEILI_MASTER_KEY", "KARAKEEP_DISABLE_SIGNUPS")))
-    print(f"komodo: stack karakeep created: {'ok' if good else 'FAILED (config reads back different)'}")
-    if not good:
-        sys.exit(1)
+    # before any deploy, not at deploy time), and what differs is named
+    bad = config_problems(komodo("read", "GetStack", {"stack": NAME})["config"])
+    print("komodo: stack karakeep created: " + ("ok" if not bad else "config reads back DIFFERENT:"))
+    for b in bad:
+        print(f"  {b}")
+    if bad:
+        sys.exit("komodo: not deploying")
 
 owner = env_of("zulip").get("ZULIP_ADMIN_EMAIL", "").strip() if "zulip" in stacks else ""
 if owner:
