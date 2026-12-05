@@ -186,6 +186,8 @@ export class Karakeep {
     return http("POST", `${this.base}/bookmarks`, { headers: this.h, json });
   }
 
+  // Body {tags: [{tagName}]}: objects, not plain strings (OpenAPI attachTagsToBookmark: each item has
+  // tagId or tagName; an unknown name is created). Checked live 2026-12-05: from-zulip attached.
   addTags(bookmarkId: string, tags: string[]) {
     return http("POST", `${this.base}/bookmarks/${bookmarkId}/tags`, {
       headers: this.h,
