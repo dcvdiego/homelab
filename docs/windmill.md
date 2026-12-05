@@ -35,7 +35,7 @@ automations. Komodo stack **windmill** on docker-prod, compose `docker-compose/w
 | `windmill_server` | API + UI, :8000 | Traefik `windmill.$DOMAIN` |
 | `windmill_worker` ×2 | default worker group, 2 GB limit each | `privileged` + `FAVOR_UNSHARE_PID`: jobs run in their own PID namespace. No Docker socket |
 | `windmill_worker_native` ×1 | native jobs (HTTP, SQL) in-process | no isolation, as upstream |
-| `windmill_indexer` ×0 | full-text log search | Enterprise only, off as upstream |
+| ~~`windmill_indexer`~~ | full-text log search | Enterprise only. Upstream keeps it at `replicas: 0`; left out here, because a service with no container makes Komodo show the stack **Unhealthy** |
 | `windmill_extra` | LSP + debugger, :3000 | Traefik `/ws/`, `/ws_mp/`, `/ws_debug/`. Multiplayer is Enterprise only |
 
 **Privileged workers** (upstream's default): `privileged` is what lets `unshare --mount-proc` give
@@ -67,7 +67,7 @@ them (encrypted) along with password hashes and the session-signing secret: dump
   before every Komodo deploy (`scripts/pre-deploy-backup.sh windmill`; the deploy stops if it fails).
   The docs say to dump the **whole cluster**, never just the `windmill` database. The caches, LSP
   cache and logs are named volumes and need no backup. Details in [backups.md](backups.md).
-- Upgrades: Renovate's grouped **Windmill** PR (server, workers, indexer, windmill-extra on one
+- Upgrades: Renovate's grouped **Windmill** PR (server, workers, windmill-extra on one
   version; the `postgres` companion synced from that release's compose by CI). Migrations run on
   their own at startup, and the docs give no downgrade path: the way back is the pre-deploy dump.
   Windmill releases often (near-daily); Renovate offers one PR a week at most.

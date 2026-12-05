@@ -67,7 +67,6 @@
       "same_version": [
         "windmill_worker",
         "windmill_worker_native",
-        "windmill_indexer",
         "windmill_extra"
       ],
       "urls": [
@@ -75,6 +74,9 @@
       ],
       "companions": {
         "db": "db"
+      },
+      "omitted": {
+        "windmill_indexer": "Full-text log search is Enterprise only (upstream runs it at replicas: 0); a service with no container makes Komodo report the stack Unhealthy."
       }
     }
   },
