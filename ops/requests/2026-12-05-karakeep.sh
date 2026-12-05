@@ -118,7 +118,7 @@ on_exit() {
     echo "== Closing signups on the way out (an earlier step failed)"
     close_signups || echo "signups still OPEN: set KARAKEEP_DISABLE_SIGNUPS=true in Komodo and redeploy NOW"
   fi
-  rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-komodo.py
+  rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-komodo.py
   exit "$rc"
 }
 trap on_exit EXIT
@@ -310,7 +310,6 @@ if [ "$code" != 200 ]; then
   auth sign-in
   [ "$code" = 200 ] || code="$signup_code"
 fi
-rm -f /tmp/kk-body
 if [ "$code" = 200 ] && [ "$role" = admin ]; then
   OWNER=created
   PVE 'pct exec 101 -- rm -f /docker/karakeep/.owner-pending'
@@ -331,6 +330,28 @@ fi
 
 echo "== 7. Close signups"
 close_signups || exit 1
+if [ "$OWNER" = created ]; then
+  # Did anyone else register while signups were open? Sign in as the owner (the admin) and list the
+  # accounts (tRPC users.list, admin only). Only the count is printed.
+  others=""
+  if [ "$(CURL -o /dev/null -c /tmp/kk-jar -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+          -H "Origin: $K" --data-binary @/tmp/kk-body "$K/api/auth/sign-in/email")" = 200 ]; then
+    others=$(CURL -b /tmp/kk-jar -H "Origin: $K" \
+               "$K/api/trpc/users.list?batch=1&input=%7B%220%22%3A%7B%22json%22%3Anull%7D%7D" | python3 -c '
+import json, sys
+users = json.load(sys.stdin)[0]["result"]["data"]["json"]["users"]
+owner = open("/tmp/karakeep-owner").read().strip().lower()
+print(sum(1 for u in users if u["email"].lower() != owner))' 2>/dev/null)
+  fi
+  rm -f /tmp/kk-body /tmp/kk-jar
+  case "$others" in
+    0) echo "accounts: only the owner's" ;;
+    "") echo "accounts: could not list them; check Admin -> Users once you've signed in"; exit 1 ;;
+    *) echo "accounts: !!! $others other account(s) registered while signups were open: delete them in"
+       echo "accounts: !!! Admin -> Users (you are the admin)"; exit 1 ;;
+  esac
+fi
+rm -f /tmp/kk-body
 if [ "$OWNER" = race ]; then
   exit 1
 fi
