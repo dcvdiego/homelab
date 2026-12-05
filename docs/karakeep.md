@@ -10,7 +10,9 @@ created by `ops/requests/2026-12-05-karakeep.sh`. Version 0.35.0, set up from th
 
 ## Access
 
-- `https://karakeep.$DOMAIN`. LAN and tailnet: split DNS → Traefik. Outside: the `*.$DOMAIN` tunnel
+- `https://karakeep.$DOMAIN`. LAN and tailnet: split DNS → Traefik (records on both Technitium
+  instances; docker-prod's were added by hand on 2026-12-05, since the ops requests' token for it
+  is rejected until `TECHNITIUM_PROD_TOKEN` is renewed). Outside: the `*.$DOMAIN` tunnel
   wildcard behind **Cloudflare Access** (router `karakeep-access`, so CrowdSec's Access whitelist
   covers it).
 - The phone app and browser extension use the API, which Access blocks: use them on LAN or with

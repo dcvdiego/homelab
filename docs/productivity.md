@@ -26,9 +26,9 @@ agents offload **logistics** (filing, linking, reminding, finding), never **thin
 ## Phases
 
 1. **Capture & do** (done): vault skeleton, Vikunja board/labels/filters, `j`/`t`.
-2. **Partner & links** (this): Zulip `#home` + capture bot, Karakeep stack, Vikunja Home → Zulip and a
+2. **Partner & links** (done 2026-12-05): Zulip `#home` + capture bot, Karakeep stack, Vikunja Home → Zulip and a
    Saturday catch-up, tab / Watch Later / Reddit import (`scripts/karakeep-import.py`).
-3. **Agent loop & paperwork**: server-side vault copy + Forgejo history, nightly proposals into `00 Inbox/_proposals.md`, Saturday digest,
+3. **Agent loop & paperwork** (next, after a week or two of using phase 2): server-side vault copy + Forgejo history, nightly proposals into `00 Inbox/_proposals.md`, Saturday digest,
    Paperless-ngx, HA context reminders.
 4. Optional: Hermes as a Zulip-DM front end (read-only vault, proposals only).
 
