@@ -103,6 +103,8 @@ class Karakeep:
         self.h = {"Authorization": "Bearer " + wmill.get_variable("f/productivity/karakeep_api_key")}
 
     def add_link(self, url, note=None):
+        # Returns the bookmark itself (OpenAPI spec v0.35.0: schema Bookmark, "id" required), plus
+        # "alreadyExists": true when the URL was saved before (201 new, 200 existing). Checked live.
         body = {"type": "link", "url": url}
         if note:
             body["note"] = note

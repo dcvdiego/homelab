@@ -66,6 +66,9 @@ services:
       - "traefik.http.routers.karakeep-access.entrypoints=websecure"
       - "traefik.http.routers.karakeep-access.service=karakeep"
       - "traefik.http.services.karakeep.loadbalancer.server.port=3000"
+      # Traefik already defaults to network_default (--providers.docker.network); explicit here since
+      # web is on two networks
+      - "traefik.docker.network=network_default"
     logging: *default-logging
 
   chrome:
