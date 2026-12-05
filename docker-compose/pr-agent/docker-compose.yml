@@ -58,7 +58,10 @@ services:
       - LITELLM__CUSTOM_LLM_PROVIDER=openai
       - LITELLM__FORCE_STREAMING_CUSTOM_LLM_PROVIDER=openai
       - LITELLM__FORCE_STREAMING_API_BASE_SUBSTRINGS=["https://opencode.ai/zen/go/v1"]
-      - LITELLM__EXTRA_HEADERS={"User-Agent":"homelab-pr-agent-forgejo/0.51.0"}
+      # OpenCode Go refuses chat requests without x-opencode-session ("missing x-opencode-session and cannot
+      # be routed"), https://opencode.ai/docs/console/go/#where-can-i-use-it. The workflow sends one per PR;
+      # env is static here, so one stable ID for this stack (all PRs share routing and prompt caching).
+      - LITELLM__EXTRA_HEADERS={"User-Agent":"homelab-pr-agent-forgejo/0.51.0","x-opencode-session":"pr-agent-forgejo"}
       - PR_REVIEWER__PERSISTENT_COMMENT=true
       - PR_REVIEWER__ENABLE_LARGE_PR_CHUNKING=true
       - PR_REVIEWER__MAX_NUMBER_OF_CALLS=3
