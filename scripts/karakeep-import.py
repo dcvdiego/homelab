@@ -45,6 +45,16 @@ def load_env():
                 os.environ.setdefault(k.strip(), v.strip().strip("'\""))
 
 
+def tidy(u):
+    # Trailing punctuation from prose or markdown, not from the URL: "see https://x.example/a." or
+    # "(https://x.example/a)". A ")" stays when it closes a "(" inside the URL (Wikipedia's Foo_(bar)).
+    while u and u[-1] in ".,;:!?]'\")":
+        if u[-1] == ")" and u.count("(") >= u.count(")"):
+            break
+        u = u[:-1]
+    return u
+
+
 def urls_from(path: pathlib.Path):
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     head = text.lstrip()[:500].lower()
@@ -66,7 +76,7 @@ def urls_from(path: pathlib.Path):
                     out.append(p if p.startswith("http") else "https://www.reddit.com" + p)
             return "Reddit export CSV", out
         return "CSV", [c.strip() for r in rows for c in r.values() if c and URL.fullmatch(c.strip())]
-    return "text", [u.rstrip(").,;]") for u in URL.findall(text)]
+    return "text", [tidy(u) for u in URL.findall(text)]
 
 
 class Api:

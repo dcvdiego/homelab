@@ -13,9 +13,9 @@
 #    An existing stack's config is left alone (new secrets would log everyone out and lock
 #    Meilisearch's existing index). Deploy, with signups closed.
 # 5. Health: inside the container, then through Traefik (the route LAN/tailnet clients take).
-# 6. Owner account, while CT 101 /docker/karakeep/.owner-pending exists (written when this request
-#    creates the stack, removed once the owner account exists): a re-run finishes a setup whose
-#    first run failed here, and never touches a Karakeep that already has its owner. Karakeep makes the first signup the admin and
+# 6. Owner account, while CT 101 /docker/karakeep/.owner-pending exists (written in step 1 when
+#    Karakeep has no database yet, removed once the owner account exists): a re-run finishes a setup
+#    whose first run failed anywhere, and never touches a Karakeep that already has its owner. Karakeep makes the first signup the admin and
 #    has no "first user only" mode, so this request signs the owner up itself: email = the Zulip
 #    stack's ZULIP_ADMIN_EMAIL (never printed), name "Owner", a random password saved first in CT 101
 #    /root/karakeep-initial-password (mode 600, never printed). Only once both are in hand are signups
@@ -75,7 +75,12 @@ def set_signups(name, disabled):
     want = f"KARAKEEP_DISABLE_SIGNUPS={disabled}"
     lines = [l for l in stack["config"].get("environment", "").splitlines()
              if not l.startswith("KARAKEEP_DISABLE_SIGNUPS=")]
+    # UpdateStack merges a partial config (docs.rs komodo_client UpdateStack): only env changes.
+    # Read back anyway: the env took, and the pre-deploy backup is still there.
     komodo("write", "UpdateStack", {"id": sid, "config": {"environment": "\n".join(lines + [want]) + "\n"}})
+    got = komodo("read", "GetStack", {"stack": name})["config"]
+    if (got.get("pre_deploy") or {}).get("command") != (stack["config"].get("pre_deploy") or {}).get("command"):
+        sys.exit("komodo: UpdateStack changed the pre-deploy command; stopping before any deploy")
     if env_of(name).get("KARAKEEP_DISABLE_SIGNUPS", "").strip() != disabled:
         sys.exit(f"komodo: env did not take {want}")
     print(f"komodo: {want}")
@@ -113,7 +118,7 @@ on_exit() {
     echo "== Closing signups on the way out (an earlier step failed)"
     close_signups || echo "signups still OPEN: set KARAKEEP_DISABLE_SIGNUPS=true in Komodo and redeploy NOW"
   fi
-  rm -f /tmp/karakeep-domain /tmp/karakeep-new /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-komodo.py
+  rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-komodo.py
   exit "$rc"
 }
 trap on_exit EXIT
@@ -123,6 +128,12 @@ if PVE 'pct exec 101 -- sh -s' <<'SH'
 set -eu
 mkdir -p /docker/karakeep/data /docker/karakeep/meilisearch
 chmod 700 /docker/karakeep /docker/karakeep/data /docker/karakeep/meilisearch
+# No database yet = Karakeep never ran = no accounts: the owner account is still to make (step 6),
+# in this run or, if a later step fails, the next one. Set before anything is created or deployed.
+if [ ! -e /docker/karakeep/data/db.db ]; then
+  touch /docker/karakeep/.owner-pending
+  echo "owner account: to be created (fresh Karakeep)"
+fi
 ls -ld /docker/karakeep/data /docker/karakeep/meilisearch
 SH
 then
@@ -196,7 +207,6 @@ else:
     print(f"komodo: stack karakeep created: {'ok' if good else 'FAILED (config reads back different)'}")
     if not good:
         sys.exit(1)
-    secret_file("/tmp/karakeep-new", "1")
 
 owner = env_of("zulip").get("ZULIP_ADMIN_EMAIL", "").strip() if "zulip" in stacks else ""
 if owner:
@@ -206,11 +216,6 @@ secret_file("/tmp/karakeep-domain", domain)
 ok &= deploy(NAME)
 sys.exit(0 if ok else 1)
 PY
-
-if [ -e /tmp/karakeep-new ]; then
-  # Owner account still to make: step 6 runs until it's done, in this run or a later one
-  PVE 'pct exec 101 -- touch /docker/karakeep/.owner-pending' || { echo "marker: FAILED"; exit 1; }
-fi
 
 echo "== 5. Up?"
 PVE 'pct exec 101 -- docker ps --filter name=karakeep --format "{{.Names}}: {{.Status}}"'
