@@ -459,6 +459,10 @@ Komodo stack **windmill** (server docker-prod), `https://windmill.$DOMAIN`, comp
 as cron jobs or timers on a host. Layout, first sign-in, secrets, backups and upgrades:
 [docs/windmill.md](docs/windmill.md).
 
+Windmill scripts are **TypeScript on Bun** (`.ts` under `windmill/`), never Python. Shared code goes
+in a script without a schedule and is imported relatively (`./lib`). How to change and test them:
+[windmill/README.md](windmill/README.md#changing-a-script).
+
 ## Rules
 
 - **API first, SSH last**: Always use Proxmox API / Komodo / local CLIs before falling back to SSH. Never use `homelab-root` if there's an API or non-root SSH alternative. See Access Priority table above.
