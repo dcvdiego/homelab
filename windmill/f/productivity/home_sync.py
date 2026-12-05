@@ -2,6 +2,7 @@
 # Schedule: every 5 minutes (home_sync.schedule.yaml). Polls instead of a Vikunja webhook: Vikunja's
 # webhook client refuses LAN targets unless outgoingrequests.allownonroutableips is turned on.
 # Tasks the Zulip bot created are not announced again (they already got their ✅ in Zulip).
+import math
 from datetime import datetime, timezone
 
 import wmill
@@ -42,8 +43,10 @@ def main():
         return {"started_at": now.isoformat()}
     since = datetime.fromisoformat(state["since"])
     home = c["vikunja_projects"]["home"]
-    # "updated" covers both creation and done; 2 h of slack if a run was missed
-    tasks = Vikunja(c).tasks(f"project in {home} && updated > now-2h")
+    # "updated" covers both creation and done. Reach back to the last run plus an hour, so a Windmill
+    # outage doesn't drop announcements (capped at a week; the "> since" checks stop repeats).
+    hours = min(168, math.ceil((now - since).total_seconds() / 3600) + 1)
+    tasks = Vikunja(c).tasks(f"project in {home} && updated > now-{hours}h")
     lines, keys = lines_for(tasks, since, c["vikunja_url"].rstrip("/"), set(state.get("seen", [])))
     if lines:
         Zulip(c).to_stream(c.get("home_stream", "home"), TOPIC, "\n".join(lines))

@@ -18,7 +18,8 @@ created by `ops/requests/2026-12-05-karakeep.sh`. Version 0.35.0, set up from th
 - **Accounts:** Karakeep's own auth. The first account to sign up becomes the admin, and Karakeep has
   no "first user only" mode, so signups are **closed by default** (`KARAKEEP_DISABLE_SIGNUPS`, true
   unless the stack env says otherwise). The ops request deployed with them closed, then opened them
-  only for one redeploy and the signup call that created the owner account (email = the Zulip admin
+  only to create the owner account, with Karakeep taken out of Traefik meanwhile (`KARAKEEP_TRAEFIK=false`,
+  so unreachable from the LAN/tailnet; the signup ran inside the container) (email = the Zulip admin
   email, password in CT 101 `/root/karakeep-initial-password`), and closed them again; if anything
   fails while they're open, it closes them on the way out. Once closed, it signs in as the owner and
   lists the accounts: any other one (registered during the window) is reported, to delete in

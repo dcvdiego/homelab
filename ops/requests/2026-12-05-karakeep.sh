@@ -20,9 +20,12 @@
 #    has no "first user only" mode, so this request signs the owner up itself: email = the Zulip
 #    stack's ZULIP_ADMIN_EMAIL (never printed), name "Owner", a random password saved first in CT 101
 #    /root/karakeep-initial-password (mode 600, never printed). Only once both are in hand are signups
-#    opened (KARAKEEP_DISABLE_SIGNUPS=false + redeploy), for the signup call alone.
-# 7. Close signups again (env true, redeploy, check the container sees it). The EXIT trap does the same
-#    if anything fails while they're open, so the request never leaves Karakeep with signups open.
+#    opened (KARAKEEP_DISABLE_SIGNUPS=false + redeploy), and in the same redeploy Karakeep leaves
+#    Traefik (KARAKEEP_TRAEFIK=false): no route from the LAN/tailnet while they're open. The signup
+#    runs from inside the container.
+# 7. Close signups and bring the Traefik route back (redeploy, check the container sees it). The EXIT
+#    trap does the same if anything fails while they're open; if even that fails, Karakeep is left
+#    without a route, so still unreachable. Then sign in as the owner and list the accounts.
 #
 # Undo: Komodo -> Stacks -> karakeep -> Destroy, delete the stack; CT 101 `rm -r /docker/karakeep
 # /root/karakeep-initial-password`; `docker exec ollama ollama rm gemma3:4b`; delete both records on
@@ -69,24 +72,28 @@ def deploy(name):
     return bool(u.get("success"))
 
 def set_signups(name, disabled):
-    # KARAKEEP_DISABLE_SIGNUPS=<disabled> in the stack env, read back, redeploy
+    # Signups and Traefik flip together: KARAKEEP_DISABLE_SIGNUPS=false always comes with
+    # KARAKEEP_TRAEFIK=false (no route at all: nothing on the LAN/tailnet reaches Karakeep while
+    # signups are open), and closing them brings the route back. Read back, redeploy.
     stack = komodo("read", "GetStack", {"stack": name})
     sid = stack.get("_id") or name
     sid = sid.get("$oid", name) if isinstance(sid, dict) else sid
-    want = f"KARAKEEP_DISABLE_SIGNUPS={disabled}"
+    traefik = "true" if disabled == "true" else "false"
+    want = [f"KARAKEEP_DISABLE_SIGNUPS={disabled}", f"KARAKEEP_TRAEFIK={traefik}"]
     lines = [l for l in stack["config"].get("environment", "").splitlines()
-             if not l.startswith("KARAKEEP_DISABLE_SIGNUPS=")]
+             if not l.startswith(("KARAKEEP_DISABLE_SIGNUPS=", "KARAKEEP_TRAEFIK="))]
     # The whole config as read, with only the environment changed: correct whether UpdateStack merges
     # (it does, per docs.rs komodo_client) or replaces, so server, repo, secrets and the pre-deploy
     # backup can't be lost (same pattern as 2026-11-17-komodo-repoint). Read back anyway below.
-    config = dict(stack["config"], environment="\n".join(lines + [want]) + "\n")
+    config = dict(stack["config"], environment="\n".join(lines + want) + "\n")
     komodo("write", "UpdateStack", {"id": sid, "config": config})
     got = komodo("read", "GetStack", {"stack": name})["config"]
     if (got.get("pre_deploy") or {}).get("command") != (stack["config"].get("pre_deploy") or {}).get("command"):
         sys.exit("komodo: UpdateStack changed the pre-deploy command; stopping before any deploy")
-    if env_of(name).get("KARAKEEP_DISABLE_SIGNUPS", "").strip() != disabled:
-        sys.exit(f"komodo: env did not take {want}")
-    print(f"komodo: {want}")
+    env = env_of(name)
+    if env.get("KARAKEEP_DISABLE_SIGNUPS", "").strip() != disabled or env.get("KARAKEEP_TRAEFIK", "").strip() != traefik:
+        sys.exit(f"komodo: env did not take {' '.join(want)}")
+    print(f"komodo: {' '.join(want)}")
     return deploy(name)
 
 def secret_file(path, value):
@@ -97,9 +104,9 @@ PY
 
 container_signups() { PVE 'pct exec 101 -- docker exec karakeep-web printenv DISABLE_SIGNUPS' 2>/dev/null; }
 
-# close_signups: env true, redeploy, check the container sees it. Step 7 calls it, and so does the EXIT
-# trap whenever the request stops while signups are open: Karakeep must never stay up with signups
-# open, since the first account to sign up becomes the admin.
+# close_signups: signups closed + Traefik route back, redeploy, check the container sees it. Step 7
+# calls it, and so does the EXIT trap whenever the request stops while signups are open. If closing
+# fails, Karakeep stays out of Traefik (signups open but unreachable from the LAN/tailnet): safe.
 OPEN=no
 close_signups() {
   python3 - <<'PY' || return 1
@@ -119,7 +126,7 @@ on_exit() {
   rc=$?
   if [ "$OPEN" = yes ]; then
     echo "== Closing signups on the way out (an earlier step failed)"
-    close_signups || echo "signups still OPEN: set KARAKEEP_DISABLE_SIGNUPS=true in Komodo and redeploy NOW"
+    close_signups || echo "signups still open (Karakeep has no Traefik route, so unreachable): set KARAKEEP_DISABLE_SIGNUPS=true and KARAKEEP_TRAEFIK=true in Komodo, deploy"
   fi
   rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-komodo.py
   exit "$rc"
@@ -314,23 +321,26 @@ with open("/tmp/kk-body", "w") as f:
 '
 unset PW
 
-# Signups open from here until close_signups (step 7, or the EXIT trap if anything below fails)
+# Signups open from here until close_signups (step 7, or the EXIT trap if anything below fails), and
+# for all that time Karakeep has no Traefik route: the signup goes from inside the container.
 OPEN=yes
 python3 - <<'PY' || exit 1
 exec(open("/tmp/kk-komodo.py").read())
 sys.exit(0 if set_signups("karakeep", "false") else 1)
 PY
 for _ in $(seq 1 24); do
-  CURL -f -o /dev/null "$K/api/health" 2>/dev/null && break
+  PVE 'pct exec 101 -- docker exec karakeep-web curl -fsS -o /dev/null http://127.0.0.1:3000/api/health' 2>/dev/null && break
   sleep 5
 done
-# auth <sign-up|sign-in>: POST the body, set code and role. Better Auth checks Origin against
-# NEXTAUTH_URL (sign-in ignores the extra "name"). Response not printed.
+# auth <sign-up|sign-in>: POST the body (on stdin, never argv) from inside karakeep-web, set code and
+# role. Better Auth checks Origin against NEXTAUTH_URL (sign-in ignores the extra "name"). Not printed.
 auth() {
-  code=$(CURL -o /tmp/kk-resp -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
-           -H "Origin: $K" --data-binary @/tmp/kk-body "$K/api/auth/$1/email")
-  role=$(python3 -c 'import json; print(json.load(open("/tmp/kk-resp")).get("user", {}).get("role", ""))' 2>/dev/null)
-  rm -f /tmp/kk-resp
+  local out
+  out=$(PVE "pct exec 101 -- docker exec -i karakeep-web curl -s -w '\n%{http_code}' -X POST \
+             -H 'Content-Type: application/json' -H 'Origin: $K' --data-binary @- \
+             http://127.0.0.1:3000/api/auth/$1/email" < /tmp/kk-body 2>/dev/null)
+  code=${out##*$'\n'}
+  role=$(printf '%s' "${out%$'\n'*}" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("user", {}).get("role", ""))' 2>/dev/null)
 }
 auth sign-up
 if [ "$code" != 200 ]; then
@@ -344,7 +354,8 @@ if [ "$code" = 200 ] && [ "$role" = admin ]; then
   PVE 'pct exec 101 -- rm -f /docker/karakeep/.owner-pending'
   echo "owner: account ready as admin (email = Zulip admin email); password in CT 101 /root/karakeep-initial-password"
 elif [ "$code" = 200 ]; then
-  # Karakeep makes only the FIRST signup admin: someone signed up while signups were open
+  # Karakeep makes only the FIRST signup admin: something signed up first (only another container on
+  # network_default could have: there was no Traefik route)
   OWNER=race
   PVE 'pct exec 101 -- rm -f /docker/karakeep/.owner-pending'
   echo "owner: !!! your account exists but is NOT admin (role '$role'): another account signed up first"

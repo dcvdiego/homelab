@@ -35,9 +35,9 @@ services:
       MEILI_ADDR: http://karakeep-meilisearch:7700
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set in the Komodo stack env}
       BROWSER_WEB_URL: http://karakeep-chrome:9222
-      # Closed unless the stack env opens them. The ops request opens them only for one redeploy and
-      # the owner's (admin) signup, then closes them and checks no other account appeared
-      # (docs/karakeep.md).
+      # Closed unless the stack env opens them. The ops request opens them only to create the owner's
+      # (admin) account, with Karakeep out of Traefik meanwhile (KARAKEEP_TRAEFIK=false), then closes
+      # them and checks no other account appeared (docs/karakeep.md).
       DISABLE_SIGNUPS: ${KARAKEEP_DISABLE_SIGNUPS:-true}
       # AI tagging: local Ollama only (CPU, so slow: generous timeouts, one job at a time).
       # The open-webui stack's "ollama" container (container_name ollama, only network: network_default,
@@ -61,7 +61,8 @@ services:
       - meilisearch
     networks: [karakeep, network_default]
     labels:
-      - "traefik.enable=true"
+      # false only while the ops request has signups open (docs/karakeep.md, Accounts)
+      - "traefik.enable=${KARAKEEP_TRAEFIK:-true}"
       # "-access": behind Cloudflare Access (CrowdSec whitelist, docker-compose/crowdsec)
       - "traefik.http.routers.karakeep-access.rule=Host(`karakeep.${DOMAIN}`)"
       - "traefik.http.routers.karakeep-access.entrypoints=websecure"
