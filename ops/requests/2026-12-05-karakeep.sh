@@ -52,15 +52,33 @@ def env_of(stack):
     env = komodo("read", "GetStack", {"stack": stack})["config"].get("environment", "")
     return dict(l.split("=", 1) for l in env.splitlines() if "=" in l and not l.lstrip().startswith("#"))
 
-def deploy(name):
-    uid = komodo("execute", "DeployStack", {"stack": name}, timeout=300)["_id"]["$oid"]
+PENDING = "/tmp/kk-pending"  # id of a deploy that was still running when we stopped waiting
+
+
+def wait_update(uid, rounds=240):
     u = {}
-    for _ in range(240):
+    for _ in range(rounds):
         u = komodo("read", "GetUpdate", {"id": uid})
         if u.get("status") == "Complete":
             break
         time.sleep(5)
+    return u
+
+
+def deploy(name):
+    # Never two deploys of the stack at once: one this request left running (timed out) is waited for
+    # first, so a later deploy (e.g. the one closing signups) is always the last to land.
+    if os.path.exists(PENDING):
+        prev = open(PENDING).read().strip()
+        print(f"komodo: waiting for the earlier deploy {prev} to finish first")
+        if wait_update(prev).get("status") != "Complete":
+            print(f"komodo: earlier deploy {prev} STILL RUNNING; not starting another. Check Komodo -> Updates")
+            return False
+        os.remove(PENDING)
+    uid = komodo("execute", "DeployStack", {"stack": name}, timeout=300)["_id"]["$oid"]
+    u = wait_update(uid)
     if u.get("status") != "Complete":
+        secret_file(PENDING, uid)
         # Not a failure: Komodo is still at it (first pulls, the pre-deploy backup). Say so, so nobody
         # "fixes" a deploy that is about to finish. Counted as not ok for this run.
         print(f"komodo: deploy {name}: STILL RUNNING after 20 min (update {uid}); check Komodo -> Updates"
@@ -140,7 +158,8 @@ PY
     # The deploy above reported ok; only the check failed. Not redeploying again for that.
     OPEN=no
     echo "signups: closing deploy ok, but CT 101 didn't answer the check; look in Komodo that karakeep"
-    echo "signups: runs with KARAKEEP_DISABLE_SIGNUPS=true"
+    echo "signups: runs with KARAKEEP_DISABLE_SIGNUPS=true, and (the account check didn't run) that"
+    echo "signups: Admin -> Users lists only you"
     return 1
   else
     echo "signups: container does not show DISABLE_SIGNUPS=true; check the deploy above"
@@ -154,7 +173,7 @@ on_exit() {
     echo "== Closing signups on the way out (an earlier step failed)"
     close_signups || echo "signups not confirmed closed. Karakeep has no Traefik route until a deploy with KARAKEEP_DISABLE_SIGNUPS=true and KARAKEEP_TRAEFIK=true finishes: if Komodo shows that deploy still running, wait for it; otherwise set both in Komodo and deploy"
   fi
-  rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-komodo.py
+  rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-pending /tmp/kk-komodo.py
   exit "$rc"
 }
 trap on_exit EXIT
