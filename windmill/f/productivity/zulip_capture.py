@@ -75,14 +75,20 @@ def handle(c, z, msg, vik, kk):
         return "help"
     if action == "link":
         b = kk().add_link(text)
-        kk().add_tags(b["id"], ["from-zulip"])
+        # Saved from here on: nothing after this may report a failure (a resend would duplicate).
+        # The tag is a nicety; z.react never raises (lib.Zulip.react swallows every error).
+        try:
+            kk().add_tags(b["id"], ["from-zulip"])
+            tagged = ""
+        except Exception as e:
+            tagged = f", not tagged ({e.__class__.__name__})"
         z.react(msg["id"], "check")
-        return "link (already saved)" if b.get("alreadyExists") else "link"
+        return ("link (already saved)" if b.get("alreadyExists") else "link") + tagged
     title, _, rest = text.partition("\n")
     who = "" if is_owner else f"Added by {msg['sender_full_name']}, "
     desc = (rest.strip() + "\n\n" if rest.strip() else "") + f"{who}{ZULIP_MARK}: {message_link(c, msg)}"
     t = vik().create_task(c["vikunja_projects"][project], title.strip()[:250], desc)
-    z.react(msg["id"], "check")
+    z.react(msg["id"], "check")  # never raises (lib.Zulip.react): a saved task is never reported as failed
     return f"task {t['id']} in {project}"
 
 
@@ -123,7 +129,7 @@ def main():
         try:
             done.append((msg["id"], handle(c, z, msg, vik, kk)))
         except Exception as e:  # one bad message must not block the rest
-            z.react(msg["id"], "warning")
+            z.react(msg["id"], "warning")  # never raises (lib.Zulip.react)
             try:
                 z.reply(msg, f"Couldn't save that ({e.__class__.__name__}: {str(e)[:200]}). Try again later?")
             except Exception:
