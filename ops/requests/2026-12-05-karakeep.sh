@@ -12,7 +12,8 @@
 #    NEXTAUTH_SECRET and MEILI_MASTER_KEY (generated here, never printed), KARAKEEP_DISABLE_SIGNUPS=true.
 #    An existing stack's config is left alone (new secrets would log everyone out and lock
 #    Meilisearch's existing index). Deploy, with signups closed.
-# 5. Health: inside the container, then through Traefik (the route LAN/tailnet clients take).
+# 5. Health: inside the container, then through Traefik (the route LAN/tailnet clients take); and from
+#    the internet the hostname must land on Cloudflare Access, or the request stops.
 # 6. Owner account, while CT 101 /docker/karakeep/.owner-pending exists (written in step 1 when
 #    Karakeep has no database yet, removed once the owner account exists): a re-run finishes a setup
 #    whose first run failed anywhere, and never touches a Karakeep that already has its owner. Karakeep makes the first signup the admin and
@@ -239,6 +240,20 @@ else
   echo "karakeep /api/health (through Traefik): FAILED (router or DNS; the app itself may be fine)"
   exit 1
 fi
+# From the internet it must hit Cloudflare Access (the *.$DOMAIN wildcard app), never Karakeep itself.
+# Public DNS via Cloudflare's DoH (local DNS answers with Traefik), then the request to that address.
+PUB=$(curl -4 -sS --max-time 15 -H 'accept: application/dns-json' \
+        "https://cloudflare-dns.com/dns-query?name=karakeep.$D&type=A" |
+      python3 -c 'import json, sys; a = [x["data"] for x in json.load(sys.stdin).get("Answer", []) if x["type"] == 1]; print(a[0] if a else "")' 2>/dev/null)
+LOC=""
+[ -n "$PUB" ] && LOC=$(curl -4 -sS -o /dev/null --max-time 20 -w '%{redirect_url}' \
+                         --resolve "karakeep.$D:443:$PUB" "$K/api/health" 2>/dev/null)
+case "$LOC" in
+  https://*.cloudflareaccess.com/*) echo "public route: behind Cloudflare Access" ;;
+  *) echo "public route: !!! NOT redirected to Cloudflare Access (public IP ${PUB:+found}${PUB:-not found})."
+     echo "public route: !!! Stop the stack (Komodo -> karakeep -> Stop) and check the Access app for *.\$DOMAIN."
+     exit 1 ;;
+esac
 if [ "$(container_signups)" = true ]; then
   echo "signups: closed"
 else
