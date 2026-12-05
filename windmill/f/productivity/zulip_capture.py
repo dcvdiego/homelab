@@ -33,7 +33,18 @@ def strip_bot(content: str, bot_id=None, bot_name=None) -> str:
         is_bot = (uid is not None and bot_id is not None and int(uid) == bot_id) or \
                  (bot_name is not None and name == bot_name) or (bot_id is None and bot_name is None)
         return "" if is_bot else f"@{name}"
-    return re.sub(r"\s{2,}", " ", MENTION.sub(one, content)).strip()
+    # Tidy spaces left where the mention was, line by line: newlines (title / description) stay
+    lines = [re.sub(r"[ \t]{2,}", " ", l).strip() for l in MENTION.sub(one, content).split("\n")]
+    return "\n".join(lines).strip()
+
+
+def tidy_url(u: str) -> str:
+    """Drop sentence punctuation after a URL ("…/docs." -> "…/docs"); keep a ")" that closes a "("."""
+    while u and u[-1] in ".,;:!?]'\")":
+        if u[-1] == ")" and u.count("(") >= u.count(")"):
+            break
+        u = u[:-1]
+    return u
 
 
 def parse(content: str, *, is_owner: bool, in_stream: bool, bot_id=None, bot_name=None):
@@ -54,9 +65,10 @@ def parse(content: str, *, is_owner: bool, in_stream: bool, bot_id=None, bot_nam
         return "ignore", None, ""
     u = URL_ONLY.match(text)
     if u:
+        url = tidy_url(u.group(1))
         if is_owner and not picked:
-            return "link", None, u.group(1)
-        return "task", project, f"Look at {u.group(1)}"
+            return "link", None, url
+        return "task", project, f"Look at {url}"
     return "task", project, text
 
 
