@@ -267,6 +267,15 @@ for i in $(seq 1 60); do
 done
 echo "karakeep /api/health (container): not ok after 5 min (check: docker logs karakeep-web)"
 SH
+# Before any route check: a run killed hard (SIGKILL, host crash) inside the step-6 window leaves
+# signups open and no Traefik route. Closing them here also brings the route back, so a re-run heals.
+case "$(container_signups)" in
+  true)  echo "signups: closed" ;;
+  error) echo "signups: could not ask CT 101 (SSH/pct failed); re-run this request"; exit 1 ;;
+  *)     echo "signups: karakeep-web does not show DISABLE_SIGNUPS=true; closing them"
+         OPEN=yes
+         close_signups || exit 1 ;;
+esac
 # Through Traefik on docker-prod, never out through Cloudflare. The domain isn't printed.
 D=$(cat /tmp/karakeep-domain 2>/dev/null)
 K="https://karakeep.$D"
@@ -295,13 +304,6 @@ case "$GOT:$LOC" in
   *) echo "public route: could not check (public DNS lookup or request failed, not an Access problem as"
      echo "public route: far as we know). Re-run this request; it carries on from here."
      exit 1 ;;
-esac
-case "$(container_signups)" in
-  true)  echo "signups: closed" ;;
-  error) echo "signups: could not ask CT 101 (SSH/pct failed); re-run this request"; exit 1 ;;
-  *)     echo "signups: karakeep-web does not show DISABLE_SIGNUPS=true; closing them"
-         OPEN=yes
-         close_signups || exit 1 ;;
 esac
 
 # yes / no from CT 101; anything else (SSH or pct failing) is an error, never "already set up"
