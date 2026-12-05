@@ -39,6 +39,8 @@ services:
       # takes to create the owner's (admin) account, then closes them (docs/karakeep.md).
       DISABLE_SIGNUPS: ${KARAKEEP_DISABLE_SIGNUPS:-true}
       # AI tagging: local Ollama only (CPU, so slow: generous timeouts, one job at a time).
+      # The open-webui stack's "ollama" container (container_name ollama, only network: network_default,
+      # the same name Open WebUI uses). Fixed container name, so no other stack answers to it.
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_KEEP_ALIVE: 5m
       INFERENCE_TEXT_MODEL: gemma3:4b

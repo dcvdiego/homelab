@@ -48,7 +48,9 @@ def load_env():
 def urls_from(path: pathlib.Path):
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     head = text.lstrip()[:500].lower()
-    if head.startswith("<!doctype netscape-bookmark-file") or "<a " in head and "href=" in head:
+    # Bookmark exports only: the Netscape header, or an .html/.htm file. A text file that merely
+    # contains an HTML snippet stays text, so its bare URLs aren't dropped.
+    if head.startswith("<!doctype netscape-bookmark-file") or path.suffix.lower() in (".html", ".htm"):
         return "bookmarks HTML", [html.unescape(u) for u in HREF.findall(text)]
     if path.suffix.lower() == ".csv":
         rows = list(csv.DictReader(io.StringIO(text)))

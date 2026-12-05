@@ -77,7 +77,7 @@ def handle(c, z, msg, vik, kk):
 def main():
     c = cfg()
     z = Zulip(c)
-    me = z.get("/users/me")["user_id"]
+    me = z.me = z.get("/users/me")["user_id"]
     state = wmill.get_state() or {}
     last = state.get("last_id")
     if last is None:

@@ -64,8 +64,10 @@ class Zulip:
     def reply(self, msg, content):
         if msg["type"] == "stream":
             return self.to_stream(msg["display_recipient"], msg["subject"], content)
+        # Everyone in the conversation except the bot itself
+        me = getattr(self, "me", None)
         return self.post("/messages", type="direct",
-                         to=[u["id"] for u in msg["display_recipient"]], content=content)
+                         to=[u["id"] for u in msg["display_recipient"] if u["id"] != me], content=content)
 
     def react(self, msg_id, emoji):
         try:
