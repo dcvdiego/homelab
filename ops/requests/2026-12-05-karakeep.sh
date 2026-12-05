@@ -108,7 +108,19 @@ def secret_file(path, value):
     os.write(fd, value.encode()); os.close(fd)
 PY
 
-container_signups() { PVE 'pct exec 101 -- docker exec karakeep-web printenv DISABLE_SIGNUPS' 2>/dev/null; }
+# DISABLE_SIGNUPS as karakeep-web sees it: "true", something else (e.g. "false", "unset"), or "error"
+# when CT 101 couldn't be asked (SSH/pct/docker failing, three tries), which callers never read as open.
+container_signups() {
+  local v
+  for _ in 1 2 3; do
+    if v=$(PVE 'pct exec 101 -- docker exec karakeep-web sh -c "printenv DISABLE_SIGNUPS || echo unset"' 2>/dev/null) \
+       && [ -n "$v" ]; then
+      echo "$v"; return
+    fi
+    sleep 5
+  done
+  echo error
+}
 
 # close_signups: signups closed + Traefik route back, redeploy, check the container sees it. Step 7
 # calls it, and so does the EXIT trap whenever the request stops while signups are open. If closing
@@ -119,9 +131,17 @@ close_signups() {
 exec(open("/tmp/kk-komodo.py").read())
 sys.exit(0 if set_signups("karakeep", "true") else 1)
 PY
-  if [ "$(container_signups)" = true ]; then
+  local seen
+  seen=$(container_signups)
+  if [ "$seen" = true ]; then
     OPEN=no
     echo "signups: closed (karakeep-web sees DISABLE_SIGNUPS=true)"
+  elif [ "$seen" = error ]; then
+    # The deploy above reported ok; only the check failed. Not redeploying again for that.
+    OPEN=no
+    echo "signups: closing deploy ok, but CT 101 didn't answer the check; look in Komodo that karakeep"
+    echo "signups: runs with KARAKEEP_DISABLE_SIGNUPS=true"
+    return 1
   else
     echo "signups: container does not show DISABLE_SIGNUPS=true; check the deploy above"
     return 1
@@ -276,13 +296,13 @@ case "$GOT:$LOC" in
      echo "public route: far as we know). Re-run this request; it carries on from here."
      exit 1 ;;
 esac
-if [ "$(container_signups)" = true ]; then
-  echo "signups: closed"
-else
-  echo "signups: karakeep-web does not show DISABLE_SIGNUPS=true; closing them"
-  OPEN=yes
-  close_signups || exit 1
-fi
+case "$(container_signups)" in
+  true)  echo "signups: closed" ;;
+  error) echo "signups: could not ask CT 101 (SSH/pct failed); re-run this request"; exit 1 ;;
+  *)     echo "signups: karakeep-web does not show DISABLE_SIGNUPS=true; closing them"
+         OPEN=yes
+         close_signups || exit 1 ;;
+esac
 
 # yes / no from CT 101; anything else (SSH or pct failing) is an error, never "already set up"
 pending=$(PVE 'pct exec 101 -- sh -c "if [ -e /docker/karakeep/.owner-pending ]; then echo yes; else echo no; fi"' 2>/dev/null)
@@ -338,10 +358,17 @@ python3 - <<'PY' || exit 1
 exec(open("/tmp/kk-komodo.py").read())
 sys.exit(0 if set_signups("karakeep", "false") else 1)
 PY
+UP=no
 for _ in $(seq 1 24); do
-  PVE 'pct exec 101 -- docker exec karakeep-web curl -fsS -o /dev/null http://127.0.0.1:3000/api/health' 2>/dev/null && break
+  PVE 'pct exec 101 -- docker exec karakeep-web curl -fsS -o /dev/null http://127.0.0.1:3000/api/health' 2>/dev/null && { UP=yes; break; }
   sleep 5
 done
+if [ "$UP" != yes ]; then
+  # Signups are closed again by the EXIT trap; the saved password and the marker make a re-run resume
+  echo "owner: karakeep-web not healthy 2 min after the redeploy (docker logs karakeep-web); no signup tried."
+  echo "owner: re-run this request once it's up."
+  exit 1
+fi
 # auth <sign-up|sign-in>: POST the body (on stdin, never argv) from inside karakeep-web, set code and
 # role. Better Auth checks Origin against NEXTAUTH_URL (sign-in ignores the extra "name"). Not printed.
 auth() {
