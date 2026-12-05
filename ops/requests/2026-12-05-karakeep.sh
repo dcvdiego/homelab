@@ -123,6 +123,9 @@ on_exit() {
   exit "$rc"
 }
 trap on_exit EXIT
+# bash already runs the EXIT trap when SIGTERM/INT/HUP kill it (tested, foreground child or not);
+# these only make the exit status say so. SIGKILL can't be caught by anything.
+trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 
 echo "== 1. CT 101: directories"
 if PVE 'pct exec 101 -- sh -s' <<'SH'
