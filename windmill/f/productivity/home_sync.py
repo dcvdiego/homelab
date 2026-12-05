@@ -6,7 +6,7 @@ import math
 from datetime import datetime, timezone
 
 import wmill
-from f.productivity.lib import ZULIP_MARK, Vikunja, Zulip, cfg
+from f.productivity.lib import ZULIP_MARK, Vikunja, Zulip, cfg, short
 
 TOPIC = "tasks"
 
@@ -16,12 +16,15 @@ def ts(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
 
 
+MAX_LINES = 40
+
+
 def lines_for(tasks, since, base_url, seen=()):
     """-> (lines, keys). keys: what was announced, so the next run (whose window overlaps this
     one by the time the query took) doesn't announce it twice."""
     out, keys = [], []
     for t in sorted(tasks, key=lambda t: t["id"]):
-        link = f"[{t['title']}]({base_url}/tasks/{t['id']})"
+        link = f"[{short(t['title'])}]({base_url}/tasks/{t['id']})"
         who = (t.get("created_by") or {}).get("name") or (t.get("created_by") or {}).get("username") or ""
         created, done_at = ts(t.get("created")), ts(t.get("done_at"))
         if created and created > since and ZULIP_MARK not in (t.get("description") or "") \
@@ -49,7 +52,11 @@ def main():
     tasks = Vikunja(c).tasks(f"project in {home} && updated > now-{hours}h")
     lines, keys = lines_for(tasks, since, c["vikunja_url"].rstrip("/"), set(state.get("seen", [])))
     if lines:
-        Zulip(c).to_stream(c.get("home_stream", "home"), TOPIC, "\n".join(lines))
+        # At most MAX_LINES (a bulk move or a long outage can bring hundreds): one message, far below
+        # Zulip's 10,000-character limit, so a backlog can never stall the sync. The rest is in Vikunja.
+        shown = lines[:MAX_LINES] + ([f"…and {len(lines) - MAX_LINES} more changes in Vikunja"]
+                                     if len(lines) > MAX_LINES else [])
+        Zulip(c).to_stream(c.get("home_stream", "home"), TOPIC, "\n".join(shown))
     # Saved right after the post: a run killed between the two re-posts the same lines once (a
     # harmless repeat in #home); saving first would drop them instead.
     wmill.set_state({"since": now.isoformat(), "seen": keys})

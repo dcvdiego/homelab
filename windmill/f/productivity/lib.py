@@ -15,6 +15,12 @@ import urllib.request
 import wmill
 
 UA = "homelab-productivity/1"  # Cloudflare rejects urllib's default User-Agent (error 1010)
+def short(title, n=100):
+    """A task title for a Zulip line: one line, at most n characters, brackets that can't break a link."""
+    title = " ".join((title or "").split()).replace("[", "(").replace("]", ")")
+    return title if len(title) <= n else title[:n - 1] + "…"
+
+
 ZULIP_MARK = "via Zulip capture"  # in descriptions of tasks the bot created: home_sync skips them
 
 

@@ -3,15 +3,10 @@
 # Schedule: Saturdays 10:00 Europe/London (home_catchup.schedule.yaml).
 from datetime import datetime, timedelta, timezone
 
-from f.productivity.lib import Vikunja, Zulip, cfg
+from f.productivity.lib import Vikunja, Zulip, cfg, short
 
 TOPIC = "weekly catch-up"
 ZERO = "0001-01-01"
-
-
-def short(title, n=100):
-    title = " ".join(title.split()).replace("[", "(").replace("]", ")")
-    return title if len(title) <= n else title[:n - 1] + "…"
 
 
 def fmt(t, base):
