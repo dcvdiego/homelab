@@ -26,6 +26,17 @@ HELP = ("I save things for you:\n"
         "Notes to the vault come later (phase 3).")
 
 
+def mentions_bot(content: str, bot_id, bot_name) -> bool:
+    """A stream message is for the bot only if it mentions the bot itself. Not the "mentioned" flag:
+    that is also set by user-group (and, depending on the Zulip version, @all/@everyone) mentions,
+    which would turn every household announcement into a task."""
+    for m in MENTION.finditer(content):
+        name, uid = m.group(1).strip(), m.group(2)
+        if (uid is not None and int(uid) == bot_id) or (bot_name is not None and name == bot_name):
+            return True
+    return False
+
+
 def strip_bot(content: str, bot_id=None, bot_name=None) -> str:
     """Drop the mention of the bot itself; anyone else mentioned stays in the text as @Name."""
     def one(m):
@@ -135,7 +146,7 @@ def main():
         last = max(last, msg["id"])
         if msg["sender_id"] == me:
             continue
-        to_bot = msg["type"] == "private" or "mentioned" in msg.get("flags", [])
+        to_bot = msg["type"] == "private" or mentions_bot(msg["content"], me, z.me_name)
         if not to_bot:
             continue
         try:
