@@ -1,5 +1,6 @@
 summary: ''
 description: ''
+lock: '!inline f/productivity/zulip_capture.script.lock'
 kind: script
 schema:
   $schema: https://json-schema.org/draft/2020-12/schema
