@@ -64,14 +64,16 @@ def urls_from(path: pathlib.Path):
         return "bookmarks HTML", [html.unescape(u) for u in HREF.findall(text)]
     if path.suffix.lower() == ".csv":
         rows = list(csv.DictReader(io.StringIO(text)))
-        cols = {c.strip().lower(): c for c in (rows[0].keys() if rows else [])}
+        # Ragged rows: a long one has a None key (extra cells, a list), a short one None values
+        cols = {c.strip().lower(): c for c in (rows[0].keys() if rows else []) if isinstance(c, str)}
+        cell = lambda r, k: (r.get(cols[k]) or "").strip()  # noqa: E731
         if "video id" in cols:
-            return "YouTube playlist CSV", [f"https://www.youtube.com/watch?v={r[cols['video id']].strip()}"
-                                            for r in rows if r[cols["video id"]].strip()]
+            return "YouTube playlist CSV", [f"https://www.youtube.com/watch?v={cell(r, 'video id')}"
+                                            for r in rows if cell(r, "video id")]
         if "permalink" in cols:
             out = []
             for r in rows:
-                p = r[cols["permalink"]].strip()
+                p = cell(r, "permalink")
                 if p:
                     out.append(p if p.startswith("http") else "https://www.reddit.com" + p)
             return "Reddit export CSV", out
