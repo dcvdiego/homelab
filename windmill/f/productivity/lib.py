@@ -76,6 +76,8 @@ class Zulip:
                          to=[u["id"] for u in msg["display_recipient"] if u["id"] != me], content=content)
 
     def react(self, msg_id, emoji):
+        # Zulip's own emoji names (tools/setup/emoji/emoji_names.py), not GitHub's: "check" is ✅
+        # (U+2705; "check_mark" is ✔️), "warning" is ⚠️ (U+26A0).
         try:
             self.post(f"/messages/{msg_id}/reactions", emoji_name=emoji)
         except Exception:  # HTTP error, timeout, Zulip down: a missing ✅ never fails a capture
