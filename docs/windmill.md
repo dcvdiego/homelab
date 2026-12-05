@@ -74,6 +74,11 @@ them (encrypted) along with password hashes and the session-signing secret: dump
 - A Postgres major (e.g. a future 19) is never an image bump: `pg_dumpall`, new volume, restore,
   `vacuumdb --all --analyze-in-stages`, as the Postgres 18 upgrade page describes.
 
+## Scripts in this repo
+
+`windmill/` holds the scripts and schedules Windmill runs, pushed with `wmill sync push`
+([windmill/README.md](../windmill/README.md)). Variables and secrets stay in Windmill only.
+
 ## Follow-ups not in the first request
 
 - Uptime Kuma HTTP monitor for `https://windmill.$DOMAIN/api/version` (private repo script).

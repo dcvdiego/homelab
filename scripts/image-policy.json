@@ -78,6 +78,20 @@
       "omitted": {
         "windmill_indexer": "Full-text log search is Enterprise only (upstream runs it at replicas: 0); a service with no container makes Komodo report the stack Unhealthy."
       }
+    },
+    "karakeep": {
+      "docs": "https://docs.karakeep.app/installation/docker",
+      "app": {
+        "service": "web",
+        "image": "ghcr.io/karakeep-app/karakeep"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/karakeep-app/karakeep/v{version}/docker/docker-compose.yml"
+      ],
+      "companions": {
+        "chrome": "chrome",
+        "meilisearch": "meilisearch"
+      }
     }
   },
   "sequential": {
@@ -318,6 +332,15 @@
     ],
     "rclone/rclone": {
       "github": "rclone/rclone"
+    },
+    "ghcr.io/karakeep-app/karakeep": {
+      "github": "karakeep-app/karakeep"
+    },
+    "ghcr.io/karakeep-app/karakeep-chrome": {
+      "link": "https://docs.karakeep.app/administration/chrome-image-migration"
+    },
+    "getmeili/meilisearch": {
+      "link": "https://docs.karakeep.app/administration/meilisearch-upgrade"
     }
   }
 }

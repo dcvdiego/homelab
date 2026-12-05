@@ -1,0 +1,71 @@
+# Windmill scripts
+
+Code for the homelab's Windmill (`https://windmill.$DOMAIN`, [docs/windmill.md](../docs/windmill.md)),
+pushed with the Windmill CLI. Only code and schedules live here: config and API keys are Windmill
+variables, created in the UI and never synced (`wmill.yaml`).
+
+## f/productivity (phase 2 of [docs/productivity.md](../docs/productivity.md))
+
+| Script | Runs | Does |
+|---|---|---|
+| `zulip_capture` | every minute | Messages to the Zulip capture bot → Vikunja tasks (Me/Home) or Karakeep links; ✅ reaction |
+| `home_sync` | every 5 min | Vikunja Home: task added in Vikunja or marked done → one line in `#home` › `tasks` |
+| `home_catchup` | Saturday 10:00 | `#home` › `weekly catch-up`: real deadlines, what's open, what got done |
+| `lib` | (library) | Shared HTTP helpers. Run it by hand as a **setup check**: it calls Zulip, Vikunja and Karakeep and reports each |
+
+No LLM in any of them. Talking to the bot (DM it, or @-mention it in a channel):
+
+```
+buy filters for the hood          → task in Me (your DM) / Home (channel, or your partner's DM)
++home fix the bathroom tap        → task in Home        +me … → task in Me (only you)
+https://some.link/article         → Karakeep (yours);  from anyone else: Home task "Look at …"
+help                              → usage
+```
+
+Everything after the first line of a message becomes the task description.
+
+## Setup (once)
+
+1. **Zulip** (`chat.$DOMAIN`, as an admin):
+   - Create the channel `#home` if it doesn't exist and add your partner.
+   - Settings → Personal → Bots → Add a new bot: type **Generic**, name it e.g. "Capture". Note its
+     email and API key.
+   - Add the bot to `#home` (channel settings → Subscribers).
+   - Your own user ID: click your name → View profile (the "User ID" line).
+2. **Vikunja** → Settings → API Tokens → new token "windmill", expiry ~2 years, permissions
+   **tasks: create, read_all** only. The project IDs for Me and Home are in `~/.config/vikunja/env`
+   (`VIKUNJA_ME`, `VIKUNJA_HOME`) on the machine where you ran `vikunja-bootstrap.py`.
+3. **Karakeep** → Settings → API Keys → new key "windmill" ([docs/karakeep.md](../docs/karakeep.md)).
+4. **Windmill** (your workspace) → Variables → New variable, all with paths under `f/productivity/`
+   (create the folder `productivity` first if Windmill asks):
+   - `f/productivity/config`, **not** secret, JSON:
+     ```json
+     {"zulip_url": "https://chat.example.com", "zulip_bot_email": "capture-bot@chat.example.com",
+      "owner_zulip_id": 8, "home_stream": "home",
+      "vikunja_url": "https://tasks.example.com", "vikunja_projects": {"me": 2, "home": 3},
+      "karakeep_url": "https://karakeep.example.com"}
+     ```
+   - secret: `f/productivity/zulip_bot_api_key`, `f/productivity/vikunja_token`,
+     `f/productivity/karakeep_api_key`.
+5. **Push** from your machine (the CLI version should match the server, 1.884.1):
+   ```bash
+   npm i -g windmill-cli@1.884.1
+   wmill workspace add <workspace> <workspace> https://windmill.$DOMAIN   # token: Windmill → account settings → Tokens
+   cd ~/homelab/windmill && wmill sync push --dry-run && wmill sync push
+   ```
+   Schedules come in **enabled**, so do step 4 first.
+6. **Check:** in Windmill run `f/productivity/lib` once. All three should say `ok`. Then, each with a
+   ✅ within a minute (the scripts were tested against stub APIs; this is the real check):
+   - DM the bot `help` (it answers), and `test task` (task in Vikunja Me);
+   - in `#home`, @-mention the bot with `test home task` (task in Vikunja Home: proves stream mentions reach it);
+   - DM it a link (bookmark in Karakeep, tagged `from-zulip`).
+   Delete the test task(s) and bookmark afterwards.
+
+The first run of `zulip_capture` and `home_sync` only records where "now" is; nothing older is
+replayed.
+
+## Changing a script
+
+Edit the `.py` here, then `wmill generate-metadata` (refreshes the `.script.lock`/`.script.yaml` and
+`wmill-lock.yaml` when imports or arguments change), commit, and `wmill sync push`. Tested against a
+disposable Windmill 1.884.1, Vikunja 2.7.1 and Karakeep 0.35.0 with a stub Zulip API (2026-12-05).

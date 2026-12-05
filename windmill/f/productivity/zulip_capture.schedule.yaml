@@ -1,0 +1,9 @@
+args: {}
+cron_version: v2
+enabled: true
+is_flow: false
+no_flow_overlap: true
+schedule: 0 * * * * *
+script_path: f/productivity/zulip_capture
+timezone: Europe/London
+ws_error_handler_muted: false

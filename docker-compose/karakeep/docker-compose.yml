@@ -1,0 +1,108 @@
+# karakeep: read-it-later / link hoard (tabs, saved Reddit posts, Watch Later), https://karakeep.app.
+# Deploy on docker-prod. UI https://karakeep.${DOMAIN}: on LAN/tailnet straight to Traefik (Technitium
+# split DNS); from outside through the *.$DOMAIN tunnel wildcard behind Cloudflare Access (the router
+# is named "-access" for CrowdSec's whitelist). The phone app and browser extension work on LAN/tailnet.
+#
+# Follows the project's compose for the version pinned below:
+#   https://github.com/karakeep-app/karakeep/blob/v0.35.0/docker/docker-compose.yml
+# Service names match upstream (scripts/upstream-compose.py maps them). Changes from upstream:
+# - Data on host paths under /docker/karakeep (vzdump/PBS, off-site, pre-deploy backups) instead of
+#   named volumes; env inline here plus the Komodo stack env for secrets, instead of a .env file.
+# - chrome and meilisearch only on the stack's own network, addressed by container name: on
+#   network_default "chrome"/"meilisearch" could resolve to another stack's container.
+# - No published port: Traefik only.
+# - AI tagging on the local Ollama (open-webui stack, CPU): bookmarks never go to a cloud model.
+#   docs/productivity.md "Models and data". Summaries and embeddings are off.
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "20m"
+    max-file: "5"
+    compress: "true"
+
+services:
+  web:
+    image: ghcr.io/karakeep-app/karakeep:0.35.0@sha256:6f7d32ef296ddf1fc7c67ff56b8a201b7006a6a47b92b202afee1338841b353d
+    container_name: karakeep-web
+    restart: unless-stopped
+    mem_limit: 2g
+    volumes:
+      - /docker/karakeep/data:/data
+    environment:
+      DATA_DIR: /data # upstream: never change
+      NEXTAUTH_URL: https://karakeep.${DOMAIN:?set in the Komodo stack env}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?set in the Komodo stack env}
+      MEILI_ADDR: http://karakeep-meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set in the Komodo stack env}
+      BROWSER_WEB_URL: http://karakeep-chrome:9222
+      # Closed unless the stack env opens them. The ops request opens them only to create the owner's
+      # (admin) account, with Karakeep out of Traefik meanwhile (KARAKEEP_TRAEFIK=false), then closes
+      # them and checks no other account appeared (docs/karakeep.md).
+      DISABLE_SIGNUPS: ${KARAKEEP_DISABLE_SIGNUPS:-true}
+      # AI tagging: local Ollama only (CPU, so slow: generous timeouts, one job at a time).
+      # The open-webui stack's "ollama" container (container_name ollama, only network: network_default,
+      # the same name Open WebUI uses). Fixed container name, so no other stack answers to it.
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_KEEP_ALIVE: 5m
+      INFERENCE_TEXT_MODEL: gemma3:4b
+      INFERENCE_IMAGE_MODEL: gemma3:4b
+      INFERENCE_CONTEXT_LENGTH: "3072"
+      INFERENCE_JOB_TIMEOUT_SEC: "600"
+      INFERENCE_NUM_WORKERS: "1"
+      INFERENCE_ENABLE_AUTO_SUMMARIZATION: "false"
+      EMBEDDING_ENABLE_AUTO_INDEXING: "false"
+      # Crawler: no automatic full-page archives or video downloads (disk, and they skip the SSRF
+      # checks: docs "Security considerations"). Screenshots and readable text are kept.
+      CRAWLER_FULL_PAGE_ARCHIVE: "false"
+      CRAWLER_VIDEO_DOWNLOAD: "false"
+      CRAWLER_VIDEO_DOWNLOAD_ON_DEMAND: "false"
+    depends_on:
+      - chrome
+      - meilisearch
+    networks: [karakeep, network_default]
+    labels:
+      # false only while the ops request has signups open (docs/karakeep.md, Accounts)
+      - "traefik.enable=${KARAKEEP_TRAEFIK:-true}"
+      # "-access": behind Cloudflare Access (CrowdSec whitelist, docker-compose/crowdsec)
+      - "traefik.http.routers.karakeep-access.rule=Host(`karakeep.${DOMAIN}`)"
+      - "traefik.http.routers.karakeep-access.entrypoints=websecure"
+      - "traefik.http.routers.karakeep-access.service=karakeep"
+      - "traefik.http.services.karakeep.loadbalancer.server.port=3000"
+      # Traefik already defaults to network_default (--providers.docker.network); explicit here since
+      # web is on two networks
+      - "traefik.docker.network=network_default"
+    logging: *default-logging
+
+  chrome:
+    image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:c3c6c4c0ec25cc0a843bbf3bc92f51f6c4ba0bbf2bbcbef97854fc83cf88196d
+    container_name: karakeep-chrome
+    restart: unless-stopped
+    init: true
+    mem_limit: 1g
+    command:
+      - --disable-gpu
+      - --disable-dev-shm-usage
+      - --hide-scrollbars
+      - --disable-blink-features=AutomationControlled
+      - --window-size=1440,900
+    networks: [karakeep]
+    logging: *default-logging
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.55.0@sha256:ff546679970126f8822e15d1b6a06bfbff1f2ce2e43f810cfb5258012f92de5c
+    container_name: karakeep-meilisearch
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set in the Komodo stack env}
+    volumes:
+      - /docker/karakeep/meilisearch:/meili_data
+    networks: [karakeep]
+    logging: *default-logging
+
+networks:
+  karakeep: {}
+  network_default:
+    name: network_default
+    external: true

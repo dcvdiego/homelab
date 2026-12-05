@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/windmill-labs/windmill/v1.884.1/cli/wmill.schema.json
+# Windmill CLI config for this repo's scripts (windmill/README.md). Push with: wmill sync push
+# Only code and schedules live in git. Variables and secrets (config, API keys) are created in the
+# Windmill UI and never synced, in either direction.
+includes:
+  - "f/productivity/**"
+excludes: []
+skipVariables: true
+skipResources: true
+skipResourceTypes: true
+skipSecrets: true
+includeSchedules: true
+skipBranchValidation: true
+nonDottedPaths: true
+syncBehavior: v1
+codebases: []
+workspaces: {}
