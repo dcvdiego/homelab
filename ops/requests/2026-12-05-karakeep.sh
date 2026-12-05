@@ -48,9 +48,17 @@ def komodo(kind, typ, params, timeout=60):
                 {"Content-Type": "application/json", "x-api-key": os.environ["KOMODO_API_KEY"],
                  "x-api-secret": os.environ["KOMODO_API_SECRET"]}, "POST", timeout)
 
+def unquote(v):
+    # Komodo keeps env values as typed: the traefik stack has DOMAIN='…' (quotes and all), which made
+    # the Windmill request's $DOMAIN records fail (2026-11-25-windmill-fixup.sh)
+    v = v.strip()
+    return v[1:-1] if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"" else v
+
+
 def env_of(stack):
     env = komodo("read", "GetStack", {"stack": stack})["config"].get("environment", "")
-    return dict(l.split("=", 1) for l in env.splitlines() if "=" in l and not l.lstrip().startswith("#"))
+    return {k.strip(): unquote(v) for k, v in (l.split("=", 1) for l in env.splitlines()
+                                               if "=" in l and not l.lstrip().startswith("#"))}
 
 PENDING = "/tmp/kk-pending"  # id of a deploy that was still running when we stopped waiting
 
@@ -245,13 +253,17 @@ for ip, tok in (("192.168.1.248", os.environ["TECHNITIUM_TOWER_TOKEN"]),
         except Exception as e:
             st = f"error ({e.__class__.__name__})"
         print(f"technitium {ip}: {label} -> 192.168.1.224: {st}")
-        # Required: karakeep.homelab.lan on docker-tower (the LAN and the agents box resolve through it).
-        # The others only warn, as in the Windmill request: every request so far got "error" for the
-        # $DOMAIN zone and "invalid-token" from docker-prod's instance, and those services work.
-        if ip == "192.168.1.248" and zone == "homelab.lan":
+        # Required on docker-tower (the LAN and the agents box resolve through it). docker-prod's instance
+        # is the tailnet's DNS, which the phone app and browser extension need (through Cloudflare,
+        # Access blocks the API), but its token in this repo's secrets is rejected ("invalid-token" in
+        # every request so far): not blocking, but named, so it gets added by hand.
+        if ip == "192.168.1.248":
+            if st != "ok":
+                print("  FAILED: LAN clients won't resolve it to Traefik")
             ok &= st == "ok"
         elif st != "ok":
-            print("  WARNING: record not added (known for this instance/zone; not required)")
+            print(f"  ACTION: add {label} A 192.168.1.224 on docker-prod's Technitium by hand (tailnet clients"
+                  " need it), and renew TECHNITIUM_PROD_TOKEN")
 
 servers = {s["name"]: s["id"] for s in komodo("read", "ListServers", {"limit": 500})}
 
@@ -261,7 +273,9 @@ def config_problems(got):
     want = {"run_directory": RUN_DIR, "repo": "dcvdiego/homelab", "branch": "main",
             "file_paths": ["docker-compose.yml"]}
     bad = [f"{k}={got.get(k)!r} (want {v!r})" for k, v in want.items() if got.get(k) != v]
-    if (got.get("pre_deploy") or {}).get("command") != PRE:
+    # Komodo stores the command with a trailing newline (seen in 2026-12-03-tfstate-db-finish's
+    # report): that's what failed this check for windmill, tfstate and the first karakeep run
+    if ((got.get("pre_deploy") or {}).get("command") or "").strip() != PRE:
         bad.append(f"pre_deploy.command={(got.get('pre_deploy') or {}).get('command')!r} (want {PRE!r})")
     if got.get("server_id") != servers.get(SERVER):
         names = [n for n, i in servers.items() if i == got.get("server_id")]
