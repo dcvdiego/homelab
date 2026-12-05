@@ -358,8 +358,13 @@ if [ "$code" = 200 ] && [ "$role" = admin ]; then
   OWNER=created
   PVE 'pct exec 101 -- rm -f /docker/karakeep/.owner-pending'
   echo "owner: account ready as admin (email = Zulip admin email); password in CT 101 /root/karakeep-initial-password"
+elif [ "$code" = 200 ] && [ "$role" != user ]; then
+  # 200 but no readable role: don't guess, and certainly don't suggest wiping anything
+  OWNER=failed
+  echo "owner: account answered 200 but its role couldn't be read ('$role'). Not wiping anything: sign in"
+  echo "owner: at karakeep.\$DOMAIN after this run and check Admin is in the menu. Password kept in CT 101"
 elif [ "$code" = 200 ]; then
-  # Karakeep makes only the FIRST signup admin: something signed up first (only another container on
+  # role is exactly "user": Karakeep makes only the FIRST signup admin: something signed up first (only another container on
   # network_default could have: there was no Traefik route)
   OWNER=race
   PVE 'pct exec 101 -- rm -f /docker/karakeep/.owner-pending'
