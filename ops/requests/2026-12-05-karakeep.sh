@@ -71,7 +71,11 @@ def deploy(name):
     if os.path.exists(PENDING):
         prev = open(PENDING).read().strip()
         print(f"komodo: waiting for the earlier deploy {prev} to finish first")
-        if wait_update(prev).get("status") != "Complete":
+        try:
+            done = wait_update(prev).get("status") == "Complete"
+        except Exception:  # Komodo doesn't know that id (any more): nothing to wait for
+            done = True
+        if not done:
             print(f"komodo: earlier deploy {prev} STILL RUNNING; not starting another. Check Komodo -> Updates")
             return False
         os.remove(PENDING)
@@ -173,7 +177,8 @@ on_exit() {
     echo "== Closing signups on the way out (an earlier step failed)"
     close_signups || echo "signups not confirmed closed. Karakeep has no Traefik route until a deploy with KARAKEEP_DISABLE_SIGNUPS=true and KARAKEEP_TRAEFIK=true finishes: if Komodo shows that deploy still running, wait for it; otherwise set both in Komodo and deploy"
   fi
-  rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-pending /tmp/kk-komodo.py
+  # /tmp/kk-pending (a Komodo update id, not secret) is kept on purpose: a re-run waits for that deploy
+  rm -f /tmp/karakeep-domain /tmp/karakeep-owner /tmp/kk-body /tmp/kk-resp /tmp/kk-jar /tmp/kk-komodo.py
   exit "$rc"
 }
 trap on_exit EXIT
