@@ -361,10 +361,25 @@ esac
 D=$(cat /tmp/karakeep-domain 2>/dev/null)
 K="https://karakeep.$D"
 CURL() { curl -4 -sS --max-time 20 --resolve "karakeep.$D:443:192.168.1.224" "$@"; }
-if [ -n "$D" ] && CURL -f -o /dev/null "$K/api/health"; then
+# Traefik only routes to karakeep-web once Docker reports it healthy (not while "starting"), which
+# lags the app's own health by up to a minute after a deploy: the first apply got a 404 here.
+# A real 2-minute deadline: each try is capped at 10 s, so a hanging connection can't stretch it.
+wait_traefik() {
+  local end=$((SECONDS + 120))
+  while [ "$SECONDS" -lt "$end" ]; do
+    CURL -f --max-time 10 -o /dev/null "$K/api/health" 2>/dev/null && return 0
+    sleep 5
+  done
+  return 1
+}
+if [ -z "$D" ]; then
+  echo "karakeep /api/health (through Traefik): not checked, the domain wasn't saved by step 3+4"
+  exit 1
+fi
+if wait_traefik; then
   echo "karakeep /api/health (through Traefik): ok"
 else
-  echo "karakeep /api/health (through Traefik): FAILED (router or DNS; the app itself may be fine)"
+  echo "karakeep /api/health (through Traefik): FAILED after 2 min (router or DNS; the app itself may be fine)"
   exit 1
 fi
 # From the internet it must hit Cloudflare Access (the *.$DOMAIN wildcard app), never Karakeep itself.
@@ -497,8 +512,10 @@ echo "== 7. Close signups"
 close_signups || exit 1
 if [ "$OWNER" = created ]; then
   # Did anyone else register while signups were open? Sign in as the owner (the admin) and list the
-  # accounts (tRPC users.list, admin only). Only the count is printed.
+  # accounts (tRPC users.list, admin only). Only the count is printed. Traefik needs the redeployed
+  # container healthy first.
   others=""
+  wait_traefik || echo "accounts: Karakeep not reachable through Traefik after 2 min"
   if [ "$(CURL -o /dev/null -c /tmp/kk-jar -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
           -H "Origin: $K" --data-binary @/tmp/kk-body "$K/api/auth/sign-in/email")" = 200 ]; then
     others=$(CURL -b /tmp/kk-jar -H "Origin: $K" \
