@@ -80,9 +80,13 @@ def deploy(name):
             return False
         os.remove(PENDING)
     uid = komodo("execute", "DeployStack", {"stack": name}, timeout=300)["_id"]["$oid"]
+    # Recorded before waiting, cleared only once Komodo says it's complete: if the wait itself fails
+    # (Komodo restarting, a timeout), the next deploy still knows this one may be running.
+    secret_file(PENDING, uid)
     u = wait_update(uid)
+    if u.get("status") == "Complete":
+        os.remove(PENDING)
     if u.get("status") != "Complete":
-        secret_file(PENDING, uid)
         # Not a failure: Komodo is still at it (first pulls, the pre-deploy backup). Say so, so nobody
         # "fixes" a deploy that is about to finish. Counted as not ok for this run.
         print(f"komodo: deploy {name}: STILL RUNNING after 20 min (update {uid}); check Komodo -> Updates"
