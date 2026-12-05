@@ -262,13 +262,18 @@ fi
 PUB=$(curl -4 -sS --max-time 15 -H 'accept: application/dns-json' \
         "https://cloudflare-dns.com/dns-query?name=karakeep.$D&type=A" |
       python3 -c 'import json, sys; a = [x["data"] for x in json.load(sys.stdin).get("Answer", []) if x["type"] == 1]; print(a[0] if a else "")' 2>/dev/null)
-LOC=""
-[ -n "$PUB" ] && LOC=$(curl -4 -sS -o /dev/null --max-time 20 -w '%{redirect_url}' \
-                         --resolve "karakeep.$D:443:$PUB" "$K/api/health" 2>/dev/null)
-case "$LOC" in
-  https://*.cloudflareaccess.com/*) echo "public route: behind Cloudflare Access" ;;
-  *) echo "public route: !!! NOT redirected to Cloudflare Access (public IP ${PUB:+found}${PUB:-not found})."
-     echo "public route: !!! Stop the stack (Komodo -> karakeep -> Stop) and check the Access app for *.\$DOMAIN."
+LOC="" ; GOT=no
+if [ -n "$PUB" ]; then
+  LOC=$(curl -4 -sS -o /dev/null --max-time 20 -w '%{redirect_url}' \
+          --resolve "karakeep.$D:443:$PUB" "$K/api/health" 2>/dev/null) && GOT=yes
+fi
+case "$GOT:$LOC" in
+  yes:https://*.cloudflareaccess.com/*) echo "public route: behind Cloudflare Access" ;;
+  yes:*) echo "public route: !!! answered WITHOUT Cloudflare Access (checked from outside)."
+         echo "public route: !!! Stop the stack (Komodo -> karakeep -> Stop) and check the Access app for *.\$DOMAIN."
+         exit 1 ;;
+  *) echo "public route: could not check (public DNS lookup or request failed, not an Access problem as"
+     echo "public route: far as we know). Re-run this request; it carries on from here."
      exit 1 ;;
 esac
 if [ "$(container_signups)" = true ]; then
