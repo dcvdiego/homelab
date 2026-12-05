@@ -9,8 +9,19 @@ TOPIC = "weekly catch-up"
 ZERO = "0001-01-01"
 
 
+def short(title, n=100):
+    title = " ".join(title.split()).replace("[", "(").replace("]", ")")
+    return title if len(title) <= n else title[:n - 1] + "…"
+
+
 def fmt(t, base):
-    return f"[{t['title']}]({base}/tasks/{t['id']})"
+    return f"[{short(t['title'])}]({base}/tasks/{t['id']})"
+
+
+def capped(items, n):
+    # First n items, plus "…and N more": keeps the message far below Zulip's 10,000-character limit
+    shown = items[:n]
+    return shown, (f"\n- …and {len(items) - n} more" if len(items) > n else "")
 
 
 def build(open_tasks, done_tasks, base, today):
@@ -20,19 +31,22 @@ def build(open_tasks, done_tasks, base, today):
     rest = [t for t in open_tasks if t["id"] not in soon_ids]
     parts = [f"**Home, week of {today:%d %b}**"]
     if soon:
+        shown, more = capped(sorted(soon, key=lambda t: t["due_date"]), 15)
         parts.append("⏰ **Real deadlines (next 2 weeks)**\n" + "\n".join(
-            f"- {fmt(t, base)}: due {t['due_date'][:10]}" for t in sorted(soon, key=lambda t: t["due_date"])))
+            f"- {fmt(t, base)}: due {t['due_date'][:10]}" for t in shown) + more)
     if rest:
-        shown = sorted(rest, key=lambda t: t["id"])[:15]
-        more = f"\n- …and {len(rest) - len(shown)} more" if len(rest) > len(shown) else ""
+        shown, more = capped(sorted(rest, key=lambda t: t["id"]), 15)
         parts.append(f"📋 **Open ({len(rest)})**\n" + "\n".join(f"- {fmt(t, base)}" for t in shown) + more)
     if done_tasks:
+        shown, more = capped(sorted(done_tasks, key=lambda t: t["id"]), 20)
         parts.append(f"✅ **Done this week ({len(done_tasks)})**\n" + "\n".join(
-            f"- {t['title']}" for t in sorted(done_tasks, key=lambda t: t["id"])))
+            f"- {short(t['title'])}" for t in shown) + more)
     if len(parts) == 1:
         parts.append("Nothing open. 🎉")
     parts.append("_Anything to add? Mention the capture bot with it._")
-    return "\n\n".join(parts)
+    msg = "\n\n".join(parts)
+    # Zulip refuses messages over 10,000 characters: a catch-up that doesn't post helps nobody
+    return msg if len(msg) <= 9500 else msg[:9400].rsplit("\n", 1)[0] + "\n\n…(cut: see Vikunja)"
 
 
 def main():

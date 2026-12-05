@@ -247,10 +247,13 @@ else
   close_signups || exit 1
 fi
 
-if ! PVE 'pct exec 101 -- test -e /docker/karakeep/.owner-pending'; then
-  echo "== 6+7. Owner account: skipped (already set up)"
-  exit 0
-fi
+# yes / no from CT 101; anything else (SSH or pct failing) is an error, never "already set up"
+pending=$(PVE 'pct exec 101 -- sh -c "if [ -e /docker/karakeep/.owner-pending ]; then echo yes; else echo no; fi"' 2>/dev/null)
+case "$pending" in
+  no)  echo "== 6+7. Owner account: skipped (already set up)"; exit 0 ;;
+  yes) ;;
+  *)   echo "== 6. Owner account: could not check CT 101 (SSH/pct failed); re-run this request"; exit 1 ;;
+esac
 
 echo "== 6. Owner account"
 manual() {
