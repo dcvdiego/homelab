@@ -86,8 +86,15 @@ def main():
         wmill.set_state({"last_id": newest[-1]["id"] if newest else 0})
         return {"started_at": newest[-1]["id"] if newest else 0}
 
-    msgs = z.get("/messages", anchor=last, include_anchor="false", num_before=0, num_after=100,
-                 apply_markdown="false")["messages"]
+    # The oldest messages after the cursor, 100 at a time, until caught up (a backlog after downtime
+    # is handled in one run; anything past 1000 waits for the next run, never skipped).
+    msgs = []
+    for _ in range(10):
+        batch = z.get("/messages", anchor=msgs[-1]["id"] if msgs else last, include_anchor="false",
+                      num_before=0, num_after=100, apply_markdown="false")["messages"]
+        msgs += batch
+        if len(batch) < 100:
+            break
     clients = {}
     vik = lambda: clients.setdefault("v", Vikunja(c))  # noqa: E731  (created only when needed)
     kk = lambda: clients.setdefault("k", Karakeep(c))  # noqa: E731

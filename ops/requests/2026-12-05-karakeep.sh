@@ -10,10 +10,12 @@
 # 4. Komodo: stack "karakeep" on docker-prod from git (docker-compose/karakeep, Pre Deploy =
 #    scripts/pre-deploy-backup.sh karakeep), env DOMAIN (copied from the traefik stack, never printed),
 #    NEXTAUTH_SECRET and MEILI_MASTER_KEY (generated here, never printed), KARAKEEP_DISABLE_SIGNUPS=true.
-#    An existing stack is left alone (new secrets would log everyone out and lock Meilisearch's
-#    existing index), and so are steps 6-7. Deploy, with signups closed.
+#    An existing stack's config is left alone (new secrets would log everyone out and lock
+#    Meilisearch's existing index). Deploy, with signups closed.
 # 5. Health: inside the container, then through Traefik (the route LAN/tailnet clients take).
-# 6. Owner account, only for a stack created by this run. Karakeep makes the first signup the admin and
+# 6. Owner account, while CT 101 /docker/karakeep/.owner-pending exists (written when this request
+#    creates the stack, removed once the owner account exists): a re-run finishes a setup whose
+#    first run failed here, and never touches a Karakeep that already has its owner. Karakeep makes the first signup the admin and
 #    has no "first user only" mode, so this request signs the owner up itself: email = the Zulip
 #    stack's ZULIP_ADMIN_EMAIL (never printed), name "Owner", a random password saved first in CT 101
 #    /root/karakeep-initial-password (mode 600, never printed). Only once both are in hand are signups
@@ -194,16 +196,21 @@ else:
     print(f"komodo: stack karakeep created: {'ok' if good else 'FAILED (config reads back different)'}")
     if not good:
         sys.exit(1)
-    # Step 6 runs only for a stack this run created
     secret_file("/tmp/karakeep-new", "1")
-    owner = env_of("zulip").get("ZULIP_ADMIN_EMAIL", "").strip() if "zulip" in stacks else ""
-    if owner:
-        secret_file("/tmp/karakeep-owner", owner)
+
+owner = env_of("zulip").get("ZULIP_ADMIN_EMAIL", "").strip() if "zulip" in stacks else ""
+if owner:
+    secret_file("/tmp/karakeep-owner", owner)
 
 secret_file("/tmp/karakeep-domain", domain)
 ok &= deploy(NAME)
 sys.exit(0 if ok else 1)
 PY
+
+if [ -e /tmp/karakeep-new ]; then
+  # Owner account still to make: step 6 runs until it's done, in this run or a later one
+  PVE 'pct exec 101 -- touch /docker/karakeep/.owner-pending' || { echo "marker: FAILED"; exit 1; }
+fi
 
 echo "== 5. Up?"
 PVE 'pct exec 101 -- docker ps --filter name=karakeep --format "{{.Names}}: {{.Status}}"'
@@ -235,15 +242,15 @@ else
   close_signups || exit 1
 fi
 
-if [ ! -e /tmp/karakeep-new ]; then
-  echo "== 6+7. Owner account: skipped (the stack existed before this run)"
+if ! PVE 'pct exec 101 -- test -e /docker/karakeep/.owner-pending'; then
+  echo "== 6+7. Owner account: skipped (already set up)"
   exit 0
 fi
 
 echo "== 6. Owner account"
 manual() {
-  echo "owner: $1; account not created, signups never opened. To make it yourself:"
-  echo "Komodo: KARAKEEP_DISABLE_SIGNUPS=false, deploy, sign up at once, set it back to true, deploy."
+  echo "owner: $1; account not created, signups never opened."
+  echo "Fix that and re-run this request: it picks up at step 6."
   exit 1
 }
 [ -s /tmp/karakeep-owner ] || manual "no ZULIP_ADMIN_EMAIL in the zulip stack env"
@@ -279,7 +286,15 @@ role=$(python3 -c 'import json; print(json.load(open("/tmp/kk-resp")).get("user"
 rm -f /tmp/kk-body /tmp/kk-resp
 if [ "$code" = 200 ] && [ "$role" = admin ]; then
   OWNER=created
+  PVE 'pct exec 101 -- rm -f /docker/karakeep/.owner-pending'
   echo "owner: account created as admin (email = Zulip admin email); password in CT 101 /root/karakeep-initial-password"
+elif [ "$code" = 200 ]; then
+  # Karakeep makes only the FIRST signup admin: someone signed up while signups were open
+  OWNER=race
+  PVE 'pct exec 101 -- rm -f /docker/karakeep/.owner-pending'
+  echo "owner: !!! account created but NOT admin (role '$role'): another account signed up first and is"
+  echo "owner: !!! the ADMIN. Sign in as yourself, but first stop Karakeep (Komodo -> karakeep -> Stop) and"
+  echo "owner: !!! check who it is (docs/karakeep.md, Accounts). Password in CT 101 /root/karakeep-initial-password"
 else
   OWNER=failed
   PVE 'pct exec 101 -- rm -f /root/karakeep-initial-password'
@@ -288,9 +303,12 @@ fi
 
 echo "== 7. Close signups"
 close_signups || exit 1
+if [ "$OWNER" = race ]; then
+  exit 1
+fi
 if [ "$OWNER" = failed ]; then
-  echo "Signups are closed, but no owner account was created (step 6). To make it yourself:"
-  echo "Komodo: KARAKEEP_DISABLE_SIGNUPS=false, deploy, sign up at once, set it back to true, deploy."
+  echo "Signups are closed, but no owner account was created (step 6). Fix the cause above and"
+  echo "re-run this request: it picks up at step 6."
   exit 1
 fi
 echo "Next: sign in at https://karakeep.\$DOMAIN with the Zulip admin email and the password from"

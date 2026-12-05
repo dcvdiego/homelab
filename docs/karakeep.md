@@ -20,8 +20,11 @@ created by `ops/requests/2026-12-05-karakeep.sh`. Version 0.35.0, set up from th
   unless the stack env says otherwise). The ops request deployed with them closed, then opened them
   only for one redeploy and the signup call that created the owner account (email = the Zulip admin
   email, password in CT 101 `/root/karakeep-initial-password`), and closed them again; if anything
-  fails while they're open, it closes them on the way out. Sign in, change the name and password, then delete that file.
-  More accounts: Admin → Users → create user (works with signups closed).
+  fails while they're open, it closes them on the way out. If it failed before the account existed,
+  re-running it picks up there (CT 101 `/docker/karakeep/.owner-pending` marks the unfinished step).
+  Sign in, change the name and password, then delete that file. If the request reports another
+  account signed up first, stop the stack and look in Admin → Users before anything else: that
+  account is an admin. More accounts: Admin → Users → create user (works with signups closed).
 
 ## Layout
 
