@@ -191,12 +191,11 @@ for ip, tok in (("192.168.1.248", os.environ["TECHNITIUM_TOWER_TOKEN"]),
         except Exception as e:
             st = f"error ({e.__class__.__name__})"
         print(f"technitium {ip}: {label} -> 192.168.1.224: {st}")
-        # LAN and the agents box resolve through docker-tower: that one must succeed. docker-prod
-        # instance (tailnet DNS) only warns.
-        if ip == "192.168.1.248":
-            ok &= st == "ok"
-        elif st != "ok":
-            print("  WARNING: record missing on 192.168.1.224 (tailnet clients will not resolve it locally)")
+        # Both must succeed: docker-tower answers the LAN, docker-prod the tailnet, and the tailnet is how
+        # the phone app and browser extension reach Karakeep (through Cloudflare, Access blocks the API).
+        if st != "ok":
+            print(f"  FAILED: without it, {'LAN' if ip == '192.168.1.248' else 'tailnet'} clients don't resolve it to Traefik")
+        ok &= st == "ok"
 
 if NAME in stacks:
     print("komodo: stack karakeep already exists; config, secrets and accounts left as they are")
