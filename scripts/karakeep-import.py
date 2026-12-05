@@ -75,7 +75,9 @@ def urls_from(path: pathlib.Path):
                 if p:
                     out.append(p if p.startswith("http") else "https://www.reddit.com" + p)
             return "Reddit export CSV", out
-        return "CSV", [c.strip() for r in rows for c in r.values() if c and URL.fullmatch(c.strip())]
+        # A row longer than the header puts its extra cells in a list (DictReader restkey): scan those too
+        cells = (c for r in rows for v in r.values() for c in (v if isinstance(v, list) else [v]))
+        return "CSV", [c.strip() for c in cells if isinstance(c, str) and URL.fullmatch(c.strip())]
     return "text", [tidy(u) for u in URL.findall(text)]
 
 
