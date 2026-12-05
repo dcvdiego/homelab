@@ -14,6 +14,8 @@ images with ours.
   --report write a Markdown report to this file (used for the weekly drift issue)
 
 Exit 2: upstream added or removed a companion service. That needs a person: --fix doesn't touch it.
+An upstream service we leave out on purpose goes under "omitted" ({service: reason}): reported, not
+an error.
 """
 import argparse
 import json
@@ -97,6 +99,12 @@ for stack, cfg in policy["upstream_compose"].items():
         worst = max(worst, 1)
         edits[n] = f"{t_repo}:{t_tag}@{t_digest or digest_of(t_repo, t_tag)}"
     mapped = set(cfg["companions"].values()) | {cfg["app"]["service"]} | set(cfg.get("same_version", []))
+    for svc, why in cfg.get("omitted", {}).items():
+        if svc in theirs:
+            lines.append(f"- omitted: upstream `{svc}`. {why}")
+            mapped.add(svc)
+        else:
+            lines.append(f"- stale: `omitted` lists `{svc}`, which upstream {version} no longer has (delete the entry)")
     for svc in sorted(set(theirs) - mapped):
         if cfg["app"]["image"].split("/")[-1] in theirs[svc]:
             continue  # another service on the app image

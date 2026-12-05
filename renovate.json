@@ -195,7 +195,7 @@
       "groupName": "Windmill",
       "groupSlug": "windmill",
       "sourceUrl": "https://github.com/windmill-labs/windmill",
-      "prBodyNotes": ["**Windmill**: server, workers, indexer and windmill-extra on the same version (grouped PR); postgres follows the release's docker-compose.yml (CI syncs it). Migrations run on their own at startup and there's no documented downgrade: the Komodo pre-deploy takes a pg_dumpall first, and that dump is the way back. Read the release notes for breaking changes (CHANGELOG `BREAKING`). Docs: https://www.windmill.dev/docs/advanced/self_host"]
+      "prBodyNotes": ["**Windmill**: server, workers and windmill-extra on the same version (grouped PR); postgres follows the release's docker-compose.yml (CI syncs it). Migrations run on their own at startup and there's no documented downgrade: the Komodo pre-deploy takes a pg_dumpall first, and that dump is the way back. Read the release notes for breaking changes (CHANGELOG `BREAKING`). Docs: https://www.windmill.dev/docs/advanced/self_host"]
     },
     {
       "matchPackageNames": ["ghcr.io/rustic-rs/rustic"],
