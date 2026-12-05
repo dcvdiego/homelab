@@ -275,7 +275,7 @@ esac
 
 echo "== 6. Owner account"
 manual() {
-  echo "owner: $1; account not created, signups never opened."
+  echo "owner: $1; signups never opened."
   echo "Fix that and re-run this request: it picks up at step 6."
   exit 1
 }
@@ -283,7 +283,16 @@ manual() {
 # The password lives in CT 101 before any account can use it. A password left there by an earlier run
 # is reused: if that run's signup reached Karakeep but its answer was lost, the account exists with
 # exactly this password, and the sign-in below finds it.
-PW=$(PVE 'pct exec 101 -- cat /root/karakeep-initial-password' 2>/dev/null | head -n1)
+# CT 101 answers HAVE + the password, or NONE. Anything else (SSH or pct failing) stops here: making a
+# new password then could orphan an account that already uses the saved one.
+SAVED=$(PVE 'pct exec 101 -- sh -c "if [ -e /root/karakeep-initial-password ]; then echo HAVE; cat /root/karakeep-initial-password; else echo NONE; fi"' 2>/dev/null)
+case "${SAVED%%$'\n'*}" in
+  HAVE) PW=$(printf '%s\n' "$SAVED" | sed -n 2p)
+        [ -n "$PW" ] || { unset SAVED; manual "the saved password file in CT 101 is empty; look at it first"; } ;;
+  NONE) PW="" ;;
+  *) unset SAVED; manual "could not read CT 101 (SSH/pct failed)" ;;
+esac
+unset SAVED
 if [ -n "$PW" ]; then
   echo "owner: reusing the password an earlier run saved in CT 101"
 else
