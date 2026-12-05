@@ -135,6 +135,7 @@ before `compose up`), so nothing is upgraded without a copy.
 | windmill | `pg_dumpall` of `windmill-db` (scripts, flows, schedules, resources, secrets, users: everything Windmill keeps). Caches and logs are named volumes and not copied (the docs: no backup needed) | — |
 | forgejo | `/docker/forgejo/data` (SQLite DB, repos, `app.ini`; without tmp, log). Offsite copy of `homelab-private`: the push mirror to a private GitHub repo (docs/forgejo-split.md) | forgejo |
 | notes | `mariadb-dump` of `notes-db-1` (Vikunja); `/docker/vikunja/files` (attachments, avatars) | notes-vikunja-1 |
+| karakeep | `/docker/karakeep/data` (SQLite DB, assets). Meilisearch is a rebuildable index, not copied | karakeep-web |
 
 - Where: `/etc/komodo/pre-deploy-backups/<stack>/<timestamp>/` on the Docker host, newest 3 per stack.
   The host rootfs is in the vzdump jobs, so they reach PBS too. Sizes today: a few MB to ~900 MB

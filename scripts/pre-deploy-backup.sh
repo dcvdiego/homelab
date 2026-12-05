@@ -147,6 +147,11 @@ case "$STACK" in
     stop notes-vikunja-1
     mariadb notes-db-1
     files vikunja-files /docker/vikunja/files ;;
+  karakeep)
+    # SQLite DB (db.db) and assets (screenshots, uploads). Stopped so the DB and assets match. Meilisearch
+    # isn't copied: it's an index Karakeep rebuilds (Admin > Background jobs > Reindex).
+    stop karakeep-web
+    files karakeep-data /docker/karakeep/data ;;
   forgejo)
     # SQLite DB, repos, LFS, custom/conf/app.ini: all under /docker/forgejo/data. Stopped so the DB and
     # the repos match. The runner holds only its registration (re-creatable) and is not copied.

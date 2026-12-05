@@ -1,0 +1,109 @@
+# Zulip capture bot: turns messages to the bot into Vikunja tasks and Karakeep links.
+# Schedule: every minute (windmill/f/productivity/zulip_capture.schedule.yaml). Polls instead of a
+# Zulip outgoing webhook: Zulip's Smokescreen proxy refuses LAN targets, and polling needs no
+# Windmill token in Zulip.
+#
+# What counts as "to the bot": a direct message to it, or a message in a stream that @-mentions it.
+#   <text>             -> task. Owner's DM: Vikunja "Me". Anyone in a stream, or the partner's DM: "Home"
+#   +home <text>       -> task in Home        +me <text> -> task in Me (owner only)
+#   t <text>           -> same as <text> (matches the `t` shell command)
+#   <one URL>          -> owner: Karakeep bookmark (tag from-zulip). Others: Home task "Look at <url>"
+#   help               -> usage
+# The bot reacts ✅ when it saved something, ⚠️ with a reply when it couldn't.
+# No LLM anywhere here: messages only go to Vikunja and Karakeep on the LAN.
+import re
+
+import wmill
+from f.productivity.lib import ZULIP_MARK, Karakeep, Vikunja, Zulip, cfg
+
+MENTION = re.compile(r"@_?\*\*[^*]+\*\*")
+URL_ONLY = re.compile(r"^<?(https?://\S+?)>?$")
+HELP = ("I save things for you:\n"
+        "- any text → a task (Me if you DM me, Home if it's in a stream)\n"
+        "- `+home …` / `+me …` → pick the project\n"
+        "- a link on its own → Karakeep (Home task for anyone else)\n"
+        "Notes to the vault come later (phase 3).")
+
+
+def parse(content: str, *, is_owner: bool, in_stream: bool):
+    """-> (action, project_key, text). action: task | link | help | ignore."""
+    text = MENTION.sub("", content).strip()
+    if not text:
+        return "ignore", None, ""
+    if text.lower() in ("help", "?"):
+        return "help", None, ""
+    project = "home" if (in_stream or not is_owner) else "me"
+    text = re.sub(r"^t\s+", "", text)
+    picked = re.match(r"^\+(me|home)\b\s*", text, re.I)
+    if picked:
+        want = picked.group(1).lower()
+        project = want if (want == "home" or is_owner) else "home"
+        text = text[picked.end():].strip()
+    if not text:
+        return "ignore", None, ""
+    u = URL_ONLY.match(text)
+    if u:
+        if is_owner and not picked:
+            return "link", None, u.group(1)
+        return "task", project, f"Look at {u.group(1)}"
+    return "task", project, text
+
+
+def message_link(c, msg):
+    return f"{c['zulip_url'].rstrip('/')}/#narrow/id/{msg['id']}"
+
+
+def handle(c, z, msg, vik, kk):
+    is_owner = msg["sender_id"] == c["owner_zulip_id"]
+    action, project, text = parse(msg["content"], is_owner=is_owner, in_stream=msg["type"] == "stream")
+    if action == "ignore":
+        return "ignored"
+    if action == "help":
+        z.reply(msg, HELP)
+        return "help"
+    if action == "link":
+        b = kk().add_link(text)
+        kk().add_tags(b["id"], ["from-zulip"])
+        z.react(msg["id"], "check")
+        return "link (already saved)" if b.get("alreadyExists") else "link"
+    title, _, rest = text.partition("\n")
+    who = "" if is_owner else f"Added by {msg['sender_full_name']}, "
+    desc = (rest.strip() + "\n\n" if rest.strip() else "") + f"{who}{ZULIP_MARK}: {message_link(c, msg)}"
+    t = vik().create_task(c["vikunja_projects"][project], title.strip()[:250], desc)
+    z.react(msg["id"], "check")
+    return f"task {t['id']} in {project}"
+
+
+def main():
+    c = cfg()
+    z = Zulip(c)
+    me = z.get("/users/me")["user_id"]
+    state = wmill.get_state() or {}
+    last = state.get("last_id")
+    if last is None:
+        # First run: start from now, never replay history
+        newest = z.get("/messages", anchor="newest", num_before=1, num_after=0)["messages"]
+        wmill.set_state({"last_id": newest[-1]["id"] if newest else 0})
+        return {"started_at": newest[-1]["id"] if newest else 0}
+
+    msgs = z.get("/messages", anchor=last, include_anchor="false", num_before=0, num_after=100,
+                 apply_markdown="false")["messages"]
+    clients = {}
+    vik = lambda: clients.setdefault("v", Vikunja(c))  # noqa: E731  (created only when needed)
+    kk = lambda: clients.setdefault("k", Karakeep(c))  # noqa: E731
+    done = []
+    for msg in msgs:
+        last = max(last, msg["id"])
+        if msg["sender_id"] == me:
+            continue
+        to_bot = msg["type"] == "private" or "mentioned" in msg.get("flags", [])
+        if not to_bot:
+            continue
+        try:
+            done.append((msg["id"], handle(c, z, msg, vik, kk)))
+        except Exception as e:  # one bad message must not block the rest
+            z.react(msg["id"], "warning")
+            z.reply(msg, f"Couldn't save that ({e.__class__.__name__}: {str(e)[:200]}). Try again later?")
+            done.append((msg["id"], f"error: {e}"))
+    wmill.set_state({"last_id": last})
+    return {"last_id": last, "handled": done}
