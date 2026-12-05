@@ -11,6 +11,7 @@ skipResourceTypes: true
 skipSecrets: true
 includeSchedules: true
 skipBranchValidation: true
+defaultTs: bun # .ts scripts run on Bun (relative imports between them: windmill/README.md)
 nonDottedPaths: true
 syncBehavior: v1
 codebases: []

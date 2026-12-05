@@ -72,6 +72,16 @@ replayed.
 
 ## Changing a script
 
-Edit the `.py` here, then `wmill generate-metadata` (refreshes the `.script.lock`/`.script.yaml` and
-`wmill-lock.yaml` when imports or arguments change), commit, and `wmill sync push`. Tested against a
-disposable Windmill 1.884.1, Vikunja 2.7.1 and Karakeep 0.35.0 with a stub Zulip API (2026-12-05).
+The scripts are TypeScript on Bun (no Python: AGENTS.md → Windmill). Shared code is imported
+relatively (`import { Zulip } from "./lib"`); only `windmill-client` comes from npm.
+
+Edit the `.ts` here, then `wmill generate-metadata` (refreshes the `.script.lock`/`.script.yaml` and
+`wmill-lock.yaml` when imports or arguments change), commit, and `wmill sync push`.
+
+**Testing a change:** a draft's `./lib` import resolves to the *deployed* `lib`, so a draft that needs
+a changed `lib` can't be test-run until `lib` is deployed. Test the logic first: the parsing and
+message-building functions are exported and pure (`parse`, `linesFor`, `build`), so call them from
+a scratch script or `bun` locally. A manual run has its own state (Windmill keys state by script
+*and* trigger), so a test run of `zulip_capture` or `home_sync` only records "now" and never touches
+the schedules' cursors (`f/productivity/<script>/schedule-f-productivity-<script>`).
+`home_catchup` posts to `#home` on every run: don't test-run it.
