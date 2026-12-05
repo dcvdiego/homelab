@@ -103,7 +103,13 @@ def main():
             done.append((msg["id"], handle(c, z, msg, vik, kk)))
         except Exception as e:  # one bad message must not block the rest
             z.react(msg["id"], "warning")
-            z.reply(msg, f"Couldn't save that ({e.__class__.__name__}: {str(e)[:200]}). Try again later?")
+            try:
+                z.reply(msg, f"Couldn't save that ({e.__class__.__name__}: {str(e)[:200]}). Try again later?")
+            except Exception:
+                pass  # Zulip itself is failing: the ⚠️ (if it landed) and the job log are all we have
             done.append((msg["id"], f"error: {e}"))
+        # Cursor saved after every handled message: if the run dies later (Zulip or Windmill down),
+        # the next run starts after this one and never creates its task twice.
+        wmill.set_state({"last_id": msg["id"]})
     wmill.set_state({"last_id": last})
     return {"last_id": last, "handled": done}

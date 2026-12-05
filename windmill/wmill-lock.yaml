@@ -2,5 +2,5 @@ version: v2
 locks:
   f/productivity/home_catchup: da6a7e0bfedce583fd5c6decb49a2939b4f3d0d4f5c16cdccc22cbbb9844b563
   f/productivity/home_sync: 4805fbcc31390971334d14b6964ac160b6f16ea7b87c089b8bb924828470f4cd
-  f/productivity/lib: b928012d73295bd1777853b277de6814984580e590df01cbb99327ab6072d925
-  f/productivity/zulip_capture: cf2aaf926db35895e2cd380b69c7074d15edbfebff2eaaa227582f49be88f909
+  f/productivity/lib: ca4d1a6f5164a8a77777cd15c9be71bccf414f572da578250926e2a78323509e
+  f/productivity/zulip_capture: b522c1f27d7f0fbf9ca5c6957550d74b542f14ca99160625fdb4bb564aa1db45

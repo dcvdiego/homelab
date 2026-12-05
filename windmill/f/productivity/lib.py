@@ -70,8 +70,8 @@ class Zulip:
     def react(self, msg_id, emoji):
         try:
             self.post(f"/messages/{msg_id}/reactions", emoji_name=emoji)
-        except RuntimeError:
-            pass  # already reacted, or emoji missing: never worth failing a capture over
+        except Exception:  # HTTP error, timeout, Zulip down: a missing ✅ never fails a capture
+            pass
 
 
 class Vikunja:
