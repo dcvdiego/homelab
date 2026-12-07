@@ -34,6 +34,29 @@ services:
       # NOTE: Do NOT add authentik-forwardauth — Open WebUI has an OpenAI-compatible API
       # used by external clients (Continue.dev, scripts, etc.). Native auth only.
 
+  # Wakes the GPU PC (Wake-on-LAN) when a prompt arrives and forwards it to the PC's model server.
+  # Host network: the wake packet is a LAN broadcast. Open WebUI connects to
+  # http://192.168.1.224:9293/v1. Set LLM_PC_MAC in the Komodo stack env.
+  llm-wake:
+    container_name: llm-wake
+    image: python:3.14.10-alpine@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+    restart: unless-stopped
+    network_mode: host
+    command: ["python", "-u", "/app/wake_proxy.py"]
+    volumes:
+      - ./wake_proxy.py:/app/wake_proxy.py:ro
+    environment:
+      PC_HOST: 192.168.1.92
+      PC_MAC: ${LLM_PC_MAC:-}
+      LISTEN: 192.168.1.224:9293      # LAN address only
+      MODELS: qwen4-35b
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+
 networks:
   default:
     name: network_default
