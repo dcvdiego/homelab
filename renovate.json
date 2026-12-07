@@ -50,6 +50,7 @@
         "bugattiguy527/termix",
         "devture/exim-relay",
         "alpine",
+        "oven/bun",
         "rclone/rclone",
         "ghcr.io/actions/actions-runner",
         "data.forgejo.org/forgejo/runner",
