@@ -39,12 +39,12 @@ services:
   # http://192.168.1.224:9293/v1. Set LLM_PC_MAC in the Komodo stack env.
   llm-wake:
     container_name: llm-wake
-    image: python:3.14.10-alpine@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+    image: oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
     restart: unless-stopped
     network_mode: host
-    command: ["python", "-u", "/app/wake_proxy.py"]
+    command: ["bun", "/app/wake-proxy.ts"]
     volumes:
-      - ./wake_proxy.py:/app/wake_proxy.py:ro
+      - ./wake-proxy.ts:/app/wake-proxy.ts:ro
     environment:
       PC_HOST: 192.168.1.92
       PC_MAC: ${LLM_PC_MAC:-}

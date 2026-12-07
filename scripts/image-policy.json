@@ -313,8 +313,9 @@
     "memcached": {
       "link": "https://github.com/memcached/memcached/wiki/ReleaseNotes"
     },
-    "python": {
-      "link": "https://docs.python.org/3/whatsnew/changelog.html"
+    "oven/bun": {
+      "github": "oven-sh/bun",
+      "tag_prefix": "bun-v"
     },
     "alpine": {
       "link": "https://alpinelinux.org/releases/"
