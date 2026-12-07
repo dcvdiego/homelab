@@ -1,11 +1,14 @@
 // Wake-on-demand proxy for the model server (llama-swap) on the GPU PC.
 //
 // Only POSTs (real prompts) wake the PC. Model lists are answered from the last known copy while it
-// sleeps, so opening Open WebUI doesn't wake it. Only the OpenAI API under /v1/ is passed on.
+// sleeps, so opening Open WebUI doesn't wake it. Only the OpenAI API under /v1/ is passed on, and
+// only with the API key.
+import { createHash, timingSafeEqual } from "node:crypto";
 import { connect } from "node:net";
 
 const env = process.env;
 const HOST = env.PC_HOST ?? "";
+const API_KEY = env.API_KEY ?? "";
 const MAC = (env.PC_MAC ?? "").replace(/[:-]/g, "");
 const PORT = Number(env.PC_PORT ?? 9292);
 const ALIVE_PORT = Number(env.PC_ALIVE_PORT ?? 22); // open whenever Windows is up, even in gaming mode
@@ -17,11 +20,13 @@ const REPLY_TIMEOUT = Number(env.REPLY_TIMEOUT ?? 600) * 1000; // longest silenc
 const MODELS = (env.MODELS ?? "qwen4-35b").split(",").map((m) => m.trim()).filter(Boolean);
 
 if (!HOST) fail("PC_HOST is not set");
+if (!API_KEY) fail("API_KEY is not set");
 if (!/^[0-9a-f]{12}$/i.test(MAC)) fail("PC_MAC is not a MAC address");
 
 const SERVER = `http://${HOST}:${PORT}`;
 const MAGIC_PACKET = Buffer.from("ff".repeat(6) + MAC.repeat(16), "hex");
 const NOT_FORWARDED = [
+  "authorization", // our own key; the model server has none
   "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
   "transfer-encoding", "upgrade", "host", "content-length", "expect", "date", "server",
 ];
@@ -173,15 +178,20 @@ async function forward(req: Request, path: string, body: ArrayBuffer): Promise<R
   }
 }
 
+const sha256 = (s: string) => createHash("sha256").update(s).digest();
+const EXPECTED_AUTH = sha256(`Bearer ${API_KEY}`);
+
+function authorized(req: Request): boolean {
+  return timingSafeEqual(sha256(req.headers.get("authorization") ?? ""), EXPECTED_AUTH);
+}
+
 async function handle(req: Request): Promise<Response> {
   const { pathname, search } = new URL(req.url); // also resolves any ".."
-  if (req.method === "GET") {
-    const path = pathname.replace(/\/+$/, "");
-    if (path === "/health") return json('{"status":"ok"}');
-    if (path === "/v1/models") {
-      await serverReady();
-      return json(modelList);
-    }
+  if (req.method === "GET" && pathname === "/health") return json('{"status":"ok"}');
+  if (!authorized(req)) return error(401, "Wrong or missing API key");
+  if (req.method === "GET" && pathname.replace(/\/+$/, "") === "/v1/models") {
+    await serverReady();
+    return json(modelList);
   }
   if (req.method === "POST" && pathname.startsWith("/v1/") && !pathname.includes("%")) {
     const body = await req.arrayBuffer();
