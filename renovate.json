@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Image update policy. Every image follows its project's own docs; the rule for each one and why is in docs/image-versions.md, and scripts/check-images.py fails a PR whose image isn't covered here.",
+  "description": "Image update policy. Every image follows its project's own docs; the rule for each one and why is in docs/image-versions.md, and cmd/check-images fails a PR whose image isn't covered here.",
   "extends": ["config:recommended", "docker:pinDigests"],
   "timezone": "Europe/London",
   "schedule": ["* * * * 6"],
@@ -111,7 +111,7 @@
       "enabled": false
     },
     {
-      "description": "Companions that follow the app's own compose file: only same-tag rebuilds (digest) from Renovate; tag changes come from scripts/upstream-compose.py --fix on the app's update PR.",
+      "description": "Companions that follow the app's own compose file: only same-tag rebuilds (digest) from Renovate; tag changes come from cmd/upstream-compose --fix on the app's update PR.",
       "matchFileNames": ["docker-compose/security/docker-compose.yml", "docker-compose/zulip/docker-compose.yml", "docker-compose/windmill/docker-compose.yml", "docker-compose/karakeep/docker-compose.yml"],
       "matchPackageNames": ["/^(docker\\.io/(library/)?)?(postgres|redis|memcached|rabbitmq)$/", "zulip/zulip-postgresql", "getmeili/meilisearch"],
       "matchUpdateTypes": ["major", "minor", "patch"],

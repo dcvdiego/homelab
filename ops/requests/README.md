@@ -90,7 +90,7 @@ Two checks that failed on a healthy result (windmill run 45658103634, tfstate ru
 
 The `ops-check` workflow (`.github/workflows/ops-check.yml`, proposed in `ops/pending-workflows/`)
 runs `shellcheck` on each added or edited request and renders every stack as Komodo's periphery
-sees it (`scripts/check-compose-komodo.py`): compose runs inside that container and can't read an
+sees it (`cmd/check-compose-komodo`): compose runs inside that container and can't read an
 `env_file` outside the stack's checkout or `/etc/komodo`. Bind mounts are fine; the host's Docker
 daemon resolves them.
 

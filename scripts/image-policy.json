@@ -1,5 +1,5 @@
 {
-  "_comment": "Image version policy that Renovate can't express. Read by scripts/check-images.py and scripts/upstream-compose.py. Human-readable rules: docs/image-versions.md.",
+  "_comment": "Image version policy that Renovate can't express. Read by cmd/check-images and cmd/upstream-compose. Human-readable rules: docs/image-versions.md.",
   "upstream_compose": {
     "_comment": "Stacks whose companion images (database, cache, queue) must match the project's own compose file for the app version we run.",
     "photos": {
@@ -110,7 +110,7 @@
     }
   },
   "release_notes": {
-    "_comment": "Where each image's official release notes are, for scripts/release-notes.py (upgrade notes on the Renovate dashboard and PRs). Every image needs an entry (scripts/check-images.py); kinds are in the script's docstring. Prefer the project's own upgrade/breaking-changes page over a generic changelog.",
+    "_comment": "Where each image's official release notes are, for cmd/release-notes (upgrade notes on the Renovate dashboard and PRs). Every image needs an entry (scripts/check-images.py); kinds are in the script's docstring. Prefer the project's own upgrade/breaking-changes page over a generic changelog.",
     "ghcr.io/immich-app/immich-server": {
       "github": "immich-app/immich"
     },
