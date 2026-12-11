@@ -10,8 +10,8 @@
 #    The token goes CT 101 -> this job -> Komodo; not in the job log, not on argv (it does cross the
 #    Warpgate SSH channel, so the session recording holds it, as for every token request).
 # 4. Checks Grafana is up and loaded the two rules without provisioning errors, then publishes one test
-#    message from inside the grafana container with its own GRAFANA_NTFY_TOKEN: token, ntfy access and the
-#    network path Grafana's contact point uses (http://ntfy over network_default).
+#    message from inside the grafana container with its own GRAFANA_NTFY_TOKEN, the way the contact point
+#    does: webhook-shaped JSON to http://ntfy/homelab?template=grafana over network_default.
 #
 # Undo: delete GRAFANA_NTFY_TOKEN from the monitoring stack env and redeploy (alerts then fail to send);
 # CT 101 `docker exec ntfy ntfy user del grafana`. To drop the alerts, delete the alerting/homelab.yml file.
@@ -131,9 +131,11 @@ echo "provisioning: no errors (rules lxc-memory-high, pvehost-oom-kill; contact 
 # The script runs in the container's sh (stdin), so the token is expanded there and reaches the socket via
 # the builtin printf: never on an argv. stdin to nc is held open: BusyBox nc half-closes on EOF.
 status=$(PVE 'pct exec 101 -- docker exec -i grafana sh -s' <<'SH'
-body="Memory and OOM alerts from Grafana land here (docs/monitoring.md -> Alerts)."
+# The same shape as Grafana's webhook (JSON with title/message) through ntfy's "grafana" template, as the
+# contact point sends it; arrives as "🚨 Grafana alerts ready".
+body='{"status":"firing","title":"Grafana alerts ready","message":"Memory and OOM alerts from Grafana land here (docs/monitoring.md -> Alerts).","alerts":[]}'
 len=$(printf '%s' "$body" | wc -c | tr -d ' ')
-{ printf 'POST /homelab HTTP/1.0\r\nHost: ntfy\r\nAuthorization: Bearer %s\r\nTitle: Grafana alerts ready\r\nTags: white_check_mark\r\nPriority: low\r\nContent-Length: %s\r\n\r\n%s' \
+{ printf 'POST /homelab?template=grafana HTTP/1.0\r\nHost: ntfy\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nPriority: low\r\nContent-Length: %s\r\n\r\n%s' \
     "${GRAFANA_NTFY_TOKEN:-}" "$len" "$body"; sleep 5; } | nc -w 20 ntfy 80 2>/dev/null | head -n 1 | tr -d '\r'
 SH
 )
