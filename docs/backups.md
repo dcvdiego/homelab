@@ -88,6 +88,7 @@ ntfy runs on docker-prod (`docker-compose/ntfy`), topic `homelab`, `auth-default
 | Proxmox (target `ntfy`, matcher `ntfy-all`: everything) | `proxmox`, write-only token | `/etc/hosts` on pvehost pins `ntfy.$DOMAIN` → 192.168.1.224 (Traefik), skipping Cloudflare Access |
 | PBS (target `ntfy`, matcher `ntfy-all`: everything but successful prunes) | `pbs`, write-only token | same `/etc/hosts` pin inside CT 105 |
 | Terraform drift check (`tfstate-drift` on docker-prod) | `tfstate-drift`, write-only token | `http://ntfy` over `network_default` (docs/terraform.md) |
+| Grafana alerts (memory near limit, OOM kills) | `grafana`, write-only token | `http://ntfy/homelab?template=grafana` over `network_default` (docs/monitoring.md) |
 | Phone (Android app) | `diego` (admin) | Cloudflare Access app `ntfy.$DOMAIN` with a **Service Auth** policy and service token `ntfy-android` (custom headers in the app) |
 
 - Webhook headers, body and secret values are **base64** in both `pvesh` and `proxmox-backup-manager`.
