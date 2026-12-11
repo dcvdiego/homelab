@@ -58,9 +58,11 @@ locals {
       dns_servers = ["192.168.1.248"]
     }
 
+    # memory: 1536 until 2026-12-05, when CT 104 hit OOM at 01:30 (Renovate + pr-agent) and was raised
+    # to 4096 by hand; the drift check caught it.
     docker-tower = {
       vm_id       = 104
-      memory      = 1536
+      memory      = 4096
       swap        = 0
       rootfs_size = 20
       ipv4        = "192.168.1.248/24"

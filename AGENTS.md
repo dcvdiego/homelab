@@ -59,6 +59,10 @@ Some stacks live in **`diego/homelab-private`** on Forgejo, not here
   editing, back up before risky changes (`vzdump`, or `cp file file.bak-<date>`), confirm destructive steps.
 - Afterwards, put anything that should persist (config, compose) into the repo as a PR, so git
   stays the source of truth.
+- **Container resources are in Terraform.** Memory, swap, cores, disk size, startup order, tags and
+  network of the CTs live in `terraform/containers.tf`. A `pct set` / Proxmox UI change (e.g. more RAM
+  after an OOM) is fine in an emergency, but open the PR that changes `containers.tf` to the same value
+  in the same session. Otherwise the nightly drift check alerts every night until someone does.
 
 Design and threat model: [docs/agent-access.md](docs/agent-access.md).
 Private repo `diego/homelab-private` on Forgejo (`http://git.homelab.lan:3200`): [docs/forgejo-split.md](docs/forgejo-split.md).
@@ -243,7 +247,7 @@ homelab/
 │                          #   checks: check-images.py, upstream-compose.py, image-policy.json; release-notes.py
 │                          #   (upgrade notes for pending updates) + post-comments.py
 ├── docs/                  # design notes: agent access, networking/DNS, agents box, Komodo migration
-└── terraform/             # Proxmox IaC (WIP)
+└── terraform/             # Proxmox CTs (bpg provider, state in Postgres; docs/terraform.md)
 ```
 
 ## Common Tasks
@@ -277,12 +281,12 @@ pct enter 101   # docker-prod
 ```
 
 ### Terraform (Proxmox IaC)
-```bash
-cd terraform/
-terraform init
-terraform plan -var-file="example.tfvars"
-```
-Credentials go in a `terraform.tfvars` (gitignored).
+[docs/terraform.md](docs/terraform.md): bpg/proxmox, state in Postgres (`tfstate` stack), credentials from
+the owner's `.env` (`PROXMOX_VE_API_TOKEN`, `PG_CONN_STR`, `PGPASSWORD`), never a tfvars file. The token is
+read-only (phase 1), so code follows the containers: when a CT changes, change `containers.tf` to match.
+The nightly drift check (`tfstate-drift`, 03:30 UTC) alerts on ntfy when they differ; its log has the
+resource names (`ssh docker-prod-ro 'sudo docker logs --tail 20 tfstate-drift'`), and `pct config <vmid>`
+on `pve-ro` shows the live values.
 
 ## Adding or updating a stack: image versions
 
