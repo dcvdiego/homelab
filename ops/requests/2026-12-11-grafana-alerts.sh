@@ -9,7 +9,9 @@
 # 3. Merges the token into the stack env (other lines kept), redeploys, checks the key.
 #    The token goes CT 101 -> this job -> Komodo; not in the job log, not on argv (it does cross the
 #    Warpgate SSH channel, so the session recording holds it, as for every token request).
-# 4. Checks Grafana is up and loaded the two rules without provisioning errors.
+# 4. Checks Grafana is up and loaded the two rules without provisioning errors, then publishes one test
+#    message from inside the grafana container with its own GRAFANA_NTFY_TOKEN: token, ntfy access and the
+#    network path Grafana's contact point uses (http://ntfy over network_default).
 #
 # Undo: delete GRAFANA_NTFY_TOKEN from the monitoring stack env and redeploy (alerts then fail to send);
 # CT 101 `docker exec ntfy ntfy user del grafana`. To drop the alerts, delete the alerting/homelab.yml file.
@@ -126,3 +128,16 @@ echo "grafana: healthy"
 errs=$(PVE "pct exec 101 -- docker logs --since 5m grafana 2>&1" | grep -i -E 'provisioning' | grep -i -E 'level=error' | head -n 5)
 if [ -n "$errs" ]; then echo "provisioning errors:"; printf '%s\n' "$errs" | cut -c1-300; exit 1; fi
 echo "provisioning: no errors (rules lxc-memory-high, pvehost-oom-kill; contact point ntfy)"
+# The script runs in the container's sh (stdin), so the token is expanded there and reaches the socket via
+# the builtin printf: never on an argv. stdin to nc is held open: BusyBox nc half-closes on EOF.
+status=$(PVE 'pct exec 101 -- docker exec -i grafana sh -s' <<'SH'
+body="Memory and OOM alerts from Grafana land here (docs/monitoring.md -> Alerts)."
+len=$(printf '%s' "$body" | wc -c | tr -d ' ')
+{ printf 'POST /homelab HTTP/1.0\r\nHost: ntfy\r\nAuthorization: Bearer %s\r\nTitle: Grafana alerts ready\r\nTags: white_check_mark\r\nPriority: low\r\nContent-Length: %s\r\n\r\n%s' \
+    "${GRAFANA_NTFY_TOKEN:-}" "$len" "$body"; sleep 5; } | nc -w 20 ntfy 80 2>/dev/null | head -n 1 | tr -d '\r'
+SH
+)
+case $status in
+  "HTTP/1."?" 200"*) echo "ntfy: test message from grafana accepted (check the phone)" ;;
+  *) echo "ntfy: test message from grafana FAILED: ${status:-no response} (alerts would not arrive)"; exit 1 ;;
+esac
