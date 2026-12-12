@@ -55,7 +55,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 600, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
             model:
               refId: A
               instant: true
@@ -88,7 +88,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 600, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
             model:
               refId: A
               instant: true
