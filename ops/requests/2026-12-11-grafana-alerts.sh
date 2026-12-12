@@ -125,7 +125,8 @@ for _ in $(seq 1 24); do
 done
 [ "$up" = yes ] || { echo "grafana: not healthy after 2 min"; exit 1; }
 echo "grafana: healthy"
-errs=$(PVE "pct exec 101 -- docker logs --since 5m grafana 2>&1" | grep -i -E 'provisioning' | grep -i -E 'level=error' | head -n 5)
+# `|| true`: the runner uses pipefail, and no matching line (the good case) makes grep exit 1.
+errs=$(PVE "pct exec 101 -- docker logs --since 5m grafana 2>&1" | grep -i -E 'provisioning' | grep -i -E 'level=error' | head -n 5 || true)
 if [ -n "$errs" ]; then echo "provisioning errors:"; printf '%s\n' "$errs" | cut -c1-300; exit 1; fi
 echo "provisioning: no errors (rules lxc-memory-high, pvehost-oom-kill; contact point ntfy)"
 # The script runs in the container's sh (stdin), so the token is expanded there and reaches the socket via
