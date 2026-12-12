@@ -66,6 +66,26 @@ Warpgate closes a session after 30 minutes with no output from the target
 (big archives, dumps) runs detached with `setsid` and is polled with short calls, as in
 `2026-11-26-prometheus-consolidate-finish.sh`.
 
+## Checking Komodo and Postgres
+
+Two checks that failed on a healthy result (windmill run 45658103634, tfstate runs 47079204415 and
+47115338267):
+
+- **Komodo normalises text fields on save.** `pre_deploy.command` reads back with a trailing `\n`, so
+  an exact comparison after `CreateStack`/`UpdateStack` always fails. Compare stripped values, and
+  on a mismatch print the field name and its (non-secret) value, never just "differs":
+  ```python
+  got = komodo("read", "GetStack", {"stack": NAME})["config"]
+  bad = [k for k, want in (("run_directory", RUN_DIR), ("pre_deploy", PRE))
+         if ((got.get(k) or {}).get("command", "") if k == "pre_deploy" else got.get(k) or "").strip() != want]
+  print(f"read-back: {'ok' if not bad else 'DIFFERS: ' + ', '.join(bad)}")
+  ```
+  For env, check that the key is present; never print values.
+- **A first Postgres start runs a temporary server on the Unix socket only** (initdb, init scripts),
+  then restarts it on TCP. `pg_isready` without `-h` answers "ready" from that temporary server,
+  so a port check right after it fails with "connection refused". Wait on TCP instead:
+  `docker exec <db> pg_isready -h 127.0.0.1 -U postgres -d <db>`, then check the published port.
+
 ## Before merge (CI)
 
 The `ops-check` workflow (`.github/workflows/ops-check.yml`, proposed in `ops/pending-workflows/`)

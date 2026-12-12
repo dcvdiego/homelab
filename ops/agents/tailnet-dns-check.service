@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the tailnet DNS resolver and push to Uptime Kuma
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/homelab/kuma-push.env
+EnvironmentFile=%h/homelab/site.env
+ExecStart=%h/.local/bin/tailnet-dns-check

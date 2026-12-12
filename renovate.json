@@ -50,11 +50,16 @@
         "bugattiguy527/termix",
         "devture/exim-relay",
         "alpine",
+        "oven/bun",
+        "rclone/rclone",
         "ghcr.io/actions/actions-runner",
         "data.forgejo.org/forgejo/runner",
         "ghcr.io/renovatebot/renovate",
+        "hashicorp/terraform",
+        "pragent/pr-agent",
         "/^(docker\\.io/(library/)?)?(postgres|redis|mariadb|couchdb|influxdb|memcached|rabbitmq)$/",
-        "zulip/zulip-postgresql"
+        "zulip/zulip-postgresql",
+        "getmeili/meilisearch"
       ],
       "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
       "groupName": "weekly batch (non-critical images)",
@@ -89,6 +94,8 @@
         "ghcr.io/nikosch86/docker-proxmox-backup-server",
         "ghcr.io/windmill-labs/windmill",
         "ghcr.io/windmill-labs/windmill-extra",
+        "ghcr.io/rustic-rs/rustic",
+        "ghcr.io/karakeep-app/karakeep",
         "fireflyiii/core",
         "fireflyiii/data-importer"
       ],
@@ -107,8 +114,8 @@
     },
     {
       "description": "Companions that follow the app's own compose file: only same-tag rebuilds (digest) from Renovate; tag changes come from scripts/upstream-compose.py --fix on the app's update PR.",
-      "matchFileNames": ["docker-compose/security/docker-compose.yml", "docker-compose/zulip/docker-compose.yml", "docker-compose/windmill/docker-compose.yml"],
-      "matchPackageNames": ["/^(docker\\.io/(library/)?)?(postgres|redis|memcached|rabbitmq)$/", "zulip/zulip-postgresql"],
+      "matchFileNames": ["docker-compose/security/docker-compose.yml", "docker-compose/zulip/docker-compose.yml", "docker-compose/windmill/docker-compose.yml", "docker-compose/karakeep/docker-compose.yml"],
+      "matchPackageNames": ["/^(docker\\.io/(library/)?)?(postgres|redis|memcached|rabbitmq)$/", "zulip/zulip-postgresql", "getmeili/meilisearch"],
       "matchUpdateTypes": ["major", "minor", "patch"],
       "enabled": false
     },
@@ -208,7 +215,21 @@
       "groupName": "Windmill",
       "groupSlug": "windmill",
       "sourceUrl": "https://github.com/windmill-labs/windmill",
-      "prBodyNotes": ["**Windmill**: server, workers, indexer and windmill-extra on the same version (grouped PR); postgres follows the release's docker-compose.yml (CI syncs it). Migrations run on their own at startup and there's no documented downgrade: the Komodo pre-deploy takes a pg_dumpall first, and that dump is the way back. Read the release notes for breaking changes (CHANGELOG `BREAKING`). Docs: https://www.windmill.dev/docs/advanced/self_host"]
+      "prBodyNotes": ["**Windmill**: server, workers and windmill-extra on the same version (grouped PR); postgres follows the release's docker-compose.yml (CI syncs it). Migrations run on their own at startup and there's no documented downgrade: the Komodo pre-deploy takes a pg_dumpall first, and that dump is the way back. Read the release notes for breaking changes (CHANGELOG `BREAKING`). Docs: https://www.windmill.dev/docs/advanced/self_host"]
+    },
+    {
+      "description": "Karakeep and its Chrome image in one reviewed PR. Chrome tracks the moving :release tag, so a digest update there is a new version: it never goes in the unreviewed batch.",
+      "matchPackageNames": ["ghcr.io/karakeep-app/karakeep", "ghcr.io/karakeep-app/karakeep-chrome"],
+      "groupName": "Karakeep",
+      "groupSlug": "karakeep",
+      "addLabels": ["review"],
+      "sourceUrl": "https://github.com/karakeep-app/karakeep",
+      "prBodyNotes": ["**Karakeep**: read the release notes for config changes; `/data` (SQLite + assets) is backed up by the Komodo pre-deploy. Chrome and Meilisearch follow the release's docker/docker-compose.yml (CI syncs them); a Meilisearch version change needs the one-time index upgrade (https://docs.karakeep.app/administration/meilisearch-upgrade)."]
+    },
+    {
+      "matchPackageNames": ["ghcr.io/rustic-rs/rustic"],
+      "sourceUrl": "https://github.com/rustic-rs/rustic",
+      "prBodyNotes": ["**rustic** (off-site backups): 0.x minors can change options and defaults. Read https://rustic.cli.rs/docs/breaking_changes.html for every version in between and check docker-compose/offsite-backup/rustic/rustic.toml and bin/backup.sh against it. After merging, run a backup by hand (`docker exec offsite-backup /opt/offsite/backup.sh`) or check the next night's Uptime Kuma push."]
     },
     {
       "matchPackageNames": ["codeberg.org/forgejo/forgejo"],
@@ -216,6 +237,13 @@
       "prBodyNotes": ["**Forgejo**: majors (X → X+1) need a backup (Komodo pre-deploy does) and a read of the release notes; run `docker exec forgejo forgejo doctor check --all` after. Downgrades refuse to start: the way back is the backup. Stay on `-rootless` tags. Docs: https://forgejo.org/docs/latest/admin/upgrade/, releases: https://codeberg.org/forgejo/forgejo/releases"]
     },
     {"matchPackageNames": ["data.forgejo.org/forgejo/runner"], "sourceUrl": "https://code.forgejo.org/forgejo/runner"},
+    {
+      "description": "PR-Agent's webhook image: tags X.Y.Z-<target>; only ever move within the gitea_app target. Scoped to the stack: the GitHub workflow pins the same image by digest only.",
+      "matchPackageNames": ["pragent/pr-agent"],
+      "matchFileNames": ["docker-compose/pr-agent/**"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>gitea_app)$",
+      "sourceUrl": "https://github.com/The-PR-Agent/pr-agent"
+    },
     {
       "matchPackageNames": ["devture/exim-relay"],
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)(\\.(?<patch>\\d+))?-r(?<build>\\d+)-(?<revision>\\d+)$"

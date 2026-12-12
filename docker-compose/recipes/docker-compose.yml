@@ -19,7 +19,8 @@ services:
       - POSTGRES_DB=djangodb
       - GUNICORN_WORKERS=2
       # Required since 2.6.1 (GHSA-x636-4jx6-xc4w): without it every request is "400 Bad Request"
-      - ALLOWED_HOSTS=recipes.${DOMAIN}
+      # "tandoor": the container name Uptime Kuma uses on the Docker network (else DisallowedHost, 400).
+      - ALLOWED_HOSTS=recipes.${DOMAIN},tandoor
     depends_on:
       - tandoor-db
     labels:
