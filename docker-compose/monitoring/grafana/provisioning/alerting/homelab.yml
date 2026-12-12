@@ -1,4 +1,5 @@
-# Grafana alerting from git: two rules that catch memory trouble before (or as) it hurts, sent to ntfy.
+# Grafana alerting from git: a rule for CTs near their memory limit, the ntfy contact point and the policy.
+# The UI-made rules (High CPU/Memory/Disk Usage, Host Down, Memory Pressure, OOM Kill) live in Grafana's DB.
 # docs/monitoring.md -> Alerts. ${GRAFANA_NTFY_TOKEN} below is filled from the environment; the alert
 # templates keep a single "$" ($labels, $values): on Grafana 12.0.2 "$$" is stored literally.
 apiVersion: 1
@@ -31,6 +32,12 @@ policies:
     group_wait: 30s
     group_interval: 5m
     repeat_interval: 12h
+
+# Removed 2026-12-12: same query as the UI rule "OOM Kill" (two alerts per OOM). Grafana keeps a provisioned
+# rule that only disappears from this file, so it is deleted explicitly.
+deleteRules:
+  - orgId: 1
+    uid: pvehost-oom-kill
 
 groups:
   - orgId: 1
@@ -70,34 +77,3 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0.9]}
-
-      # Any OOM kill on pvehost: /proc/vmstat counts memcg kills inside CTs too. 10 in the 30 days before
-      # this rule, none of them noticed at the time.
-      - uid: pvehost-oom-kill
-        title: OOM kill on pvehost
-        condition: C
-        for: 0s
-        noDataState: OK
-        execErrState: Error
-        labels: {severity: warning}
-        annotations:
-          summary: "{{ humanize $values.A.Value }} process(es) killed for lack of memory in the last 10 min"
-          description: >-
-            Which CT and process: ssh pve-ro "journalctl -k --since -15min | grep -E 'oom_memcg|Killed process'"
-            (oom_memcg=/lxc/<vmid>).
-        data:
-          - refId: A
-            relativeTimeRange: {from: 600, to: 0}
-            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
-            model:
-              refId: A
-              instant: true
-              expr: increase(node_vmstat_oom_kill{instance="192.168.1.148:9100"}[10m])
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator: {type: gt, params: [0]}
