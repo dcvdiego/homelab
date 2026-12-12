@@ -112,7 +112,9 @@ services:
       FALLBACK_LOCALE: en_GB
       # The default (debug) logs bank transaction data
       LOG_LEVEL: notice
-      # Bank-data providers: empty means "ask in the UI". Fill in the Komodo stack env once you pick one.
+      # Bank-data providers: empty means "ask in the UI". FIRST turn on forward auth (label below): the
+      # importer's own pages have no login, and with a provider key set anyone on the LAN/tailnet could
+      # use it to fetch your bank data. CSV imports (no key) are safe: they go through your Firefly login.
       # Enable Banking: app ID + private key with \n for newlines, in "quotes" (docs/firefly-iii.md)
       ENABLE_BANKING_APP_ID: ${ENABLE_BANKING_APP_ID:-}
       ENABLE_BANKING_PRIVATE_KEY: ${ENABLE_BANKING_PRIVATE_KEY:-}
@@ -128,7 +130,7 @@ services:
       - "traefik.http.routers.firefly-importer-access.service=firefly-importer"
       - "traefik.http.services.firefly-importer.loadbalancer.server.port=8080"
       # Browser-only: forward auth is safe here. Turn it on with the Authentik provider (AGENTS.md)
-      # before adding FIREFLY_III_ACCESS_TOKEN for scheduled imports:
+      # before adding ANY provider key above or FIREFLY_III_ACCESS_TOKEN:
       # - "traefik.http.routers.firefly-importer-access.middlewares=authentik-forwardauth@docker"
     logging: *default-logging
 

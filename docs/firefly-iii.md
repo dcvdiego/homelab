@@ -29,33 +29,37 @@ Cloudflare Access (tunnel wildcard). Phone apps therefore work on the tailnet, n
 5. Create your asset accounts in Firefly III (current account, each credit card) before importing,
    so imports map onto them instead of creating new ones.
 
-## Getting bank data in (UK, as of 2026-11)
+## Getting bank data in (UK, as of 2026-12)
 
-The importer pulls from aggregators, not from banks directly. What's usable for UK banks now:
+The importer pulls from aggregators, not from banks directly. Checked for Lloyds, AMEX, Chase UK,
+Santander and Virgin Money:
 
-| Route | Cost | UK? | Notes |
+| Route | Cost | Covers our banks? | Notes |
 |---|---|---|---|
-| **CSV / OFX export from online banking** | free | yes, every bank | Manual: download, upload to the importer, save the config JSON and reuse it. Works today for all five banks. |
-| **Lunch Flow** (`LUNCH_FLOW_API_KEY`) | £4.99/mo for 4 connections, +£1 each (or £29.99/yr for 2) | yes: its UK/EU route is GoCardless | Easiest automated option for UK. 7-day trial. Check each bank on its coverage page before paying. |
-| **Enable Banking** (`ENABLE_BANKING_*`) | free "restricted mode" for your own accounts | **unclear, probably no** | Its docs list 30 EEA countries, no GB; users report UK isn't in the free tier. Check the country list in its control panel: it costs nothing to look. |
-| GoCardless Bank Account Data | — | — | Closed to new sign-ups (July 2025); the importer docs keep it for existing users only. |
-| SimpleFIN | paid | no | North American banks. |
+| **CSV / OFX export from online banking** | free | yes, all five | Download, upload to the importer, save the config JSON and reuse it. PDF statements must be turned into CSV first. |
+| **BankSync** (`SIMPLEFIN_TOKEN`) | ~$7/mo for 5 connections, daily sync; 14-day trial | all five named on its UK page | Plugs in as a SimpleFIN source (setup token, valid 7 days). UK route: Salt Edge (FCA FRN 822499). Australian company; no user reports found yet. |
+| **Lunch Flow** (`LUNCH_FLOW_API_KEY`) | £4.99/mo for 4 connections, +£1 each | check its coverage page | Built into the importer. UK route is GoCardless; some users report banks stuck on "pending". |
+| **Synci** (`SIMPLEFIN_TOKEN`) | €2/connection/mo | unclear (pages say Europe & NZ) | SimpleFIN source like BankSync. |
+| **Enable Banking** (`ENABLE_BANKING_*`) | free for own accounts | **no** | UK list in its control panel: ABN AMRO, Barclays, Coutts, HSBC, NatWest, RBS only. |
+| TrueLayer, Tink | — | — | Live access only through sales; free tiers are sandbox. |
+| GoCardless Bank Account Data | — | — | Closed to new sign-ups (July 2025). |
 
-Aggregator consents expire (often after 90 days, up to 180 for some banks). Expect to re-authorise
-each bank in the aggregator now and then; the importer then returns no new transactions.
+Aggregator consents expire (often after 90 days). Expect to re-authorise each bank now and then; the
+importer then returns no new transactions.
+
+**Before adding any provider key:** turn on Authentik forward auth for the importer (Phase 2, step 1).
+The importer's pages have no login of their own: with a key in its env, anyone on the LAN or tailnet
+could use it to fetch your bank data. CSV imports need no key and go through your Firefly login.
 
 ### Lloyds first (trial)
 
 - **Free, now:** Lloyds online banking → statement → *Export* → CSV. Importer → *Import file* → upload →
   map the columns (date, description, amount: Lloyds uses separate debit and credit columns) → at the
   end, *download the configuration file*. The next import reuses it in a couple of clicks.
-- **Automated:** sign up for Lunch Flow (or Enable Banking if the control panel shows GB banks), connect
-  Lloyds, and put the key in the Komodo stack env (`LUNCH_FLOW_API_KEY`, or `ENABLE_BANKING_APP_ID` +
-  `ENABLE_BANKING_PRIVATE_KEY`). Redeploy the stack. In the importer, pick the provider and map the
-  Lloyds account to your Firefly III asset account.
-  - Enable Banking needs the app's redirect URL `https://firefly-importer.$DOMAIN/eb-callback` (HTTPS,
-    need not be public), and the accounts linked in its portal **before** importing. The key goes in
-    as one line in double quotes, with `\n` after `BEGIN PRIVATE KEY-----` and before `-----END`.
+- **Automated (paid):** forward auth on first (above). Then, for BankSync: connect Lloyds there, create
+  a SimpleFIN setup token, put it in the Komodo stack env as `SIMPLEFIN_TOKEN`, redeploy. In the
+  importer, pick SimpleFIN and map the Lloyds account to your Firefly III asset account. Lunch Flow is
+  the same with `LUNCH_FLOW_API_KEY`.
 
 ### Later: AMEX, Chase, Santander, Virgin Money
 
@@ -71,7 +75,9 @@ Same flow per bank, one connection each in the aggregator. Things to check first
 
 Not set up yet, on purpose: it needs a long-lived Firefly III token in the importer. To add it:
 1. Turn on forward auth on the importer router (commented label in the compose file) and create the
-   Authentik proxy provider (AGENTS.md → *Enabling Authentik forward auth*).
+   Authentik proxy provider (AGENTS.md → *Enabling Authentik forward auth*). Needed for any provider
+   key too. No other router in this repo uses the middleware yet: check the importer asks for an
+   Authentik login before adding a key.
 2. Add `FIREFLY_III_ACCESS_TOKEN` (*Profile → OAuth → Personal access tokens*), `AUTO_IMPORT_SECRET`
    (≥16 chars), `CAN_POST_AUTOIMPORT=true`, `IMPORT_DIR_ALLOWLIST=/import`, and mount
    `/docker/firefly-iii/import:/import` with the saved config JSONs.
