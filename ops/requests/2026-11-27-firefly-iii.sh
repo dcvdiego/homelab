@@ -205,6 +205,10 @@ else:
     if bad:
         sys.exit("komodo: not deploying")
 
+if not ok:
+    # docker-tower's records failed: without them LAN clients don't reach Traefik and steps 5-6 (health,
+    # owner account) can't run, so nothing is deployed with registration left open. Stack config stays.
+    sys.exit("technitium: docker-tower records failed (above); not deploying. Fix and re-run.")
 if state.lower() == "running":
     # A re-run: Firefly III is up. Deploying would stop it for the pre-deploy backup and recreate it.
     print("komodo: firefly-iii already running; not redeployed")

@@ -140,8 +140,17 @@ services:
     init: true
     environment:
       STATIC_CRON_TOKEN: ${FIREFLY_STATIC_CRON_TOKEN:?set in the Komodo stack env (exactly 32 characters)}
-    # Recurring transactions, bill reminders and auto-budgets only run when this is called daily
-    command: ["sh", "-c", "echo \"0 3 * * * wget -qO- http://firefly-iii:8080/api/v1/cron/$$STATIC_CRON_TOKEN;echo\" | crontab - && exec crond -f -L /dev/stdout"]
+    # Recurring transactions, bill reminders and auto-budgets only run when this is called daily.
+    # The URL (token included) lives in a root-only script: crond logs each job's command line to
+    # stdout, i.e. Loki, so the crontab names only the script (checked: the log shows just its path).
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 &&
+        printf '#!/bin/sh\nwget -qO- http://firefly-iii:8080/api/v1/cron/%s;echo\n' "$$STATIC_CRON_TOKEN"
+        > /usr/local/bin/firefly-cron && chmod 700 /usr/local/bin/firefly-cron &&
+        echo "0 3 * * * /usr/local/bin/firefly-cron" | crontab - && exec crond -f -L /dev/stdout
     depends_on:
       - app
     networks: [firefly]
