@@ -1,0 +1,6 @@
+# Hosts are ~/.ssh/config aliases on the agents box (Warpgate users; see docs/agent-access.md).
+# pve-root waits for the owner's approval on the phone before the first connection.
+all:
+  hosts:
+    pvehost:
+      ansible_host: pve-root

@@ -1,0 +1,77 @@
+# pvehost config that lives outside /etc/pve. Container settings are Terraform (terraform/containers.tf).
+# Source files are in ops/pvehost/ (one copy; docs there explain each).
+- name: Packages
+  ansible.builtin.apt:
+    name:
+      - intel-microcode            # needs non-free-firmware (docs/proxmox.md, Phase A)
+      - linux-cpupower             # turbostat (docs/proxmox.md, Power saving)
+      - prometheus-node-exporter   # scraped as 192.168.1.148:9100 (docs/monitoring.md)
+      - prometheus-node-exporter-collectors
+      - sqlite3                    # pve-config-export.sh: consistent copy of the cluster DB
+    state: present
+
+- name: ZFS ARC limit (4 GiB)
+  ansible.builtin.copy:
+    src: "{{ pvehost_ops }}/zfs.conf"
+    dest: /etc/modprobe.d/zfs.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Apply ZFS ARC limit
+
+- name: USB serial devices (Zigbee coordinator) readable by the containers
+  ansible.builtin.copy:
+    src: "{{ pvehost_ops }}/99-usb-serial.rules"
+    dest: /etc/udev/rules.d/99-usb-serial.rules
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload udev rules
+
+- name: Scripts
+  ansible.builtin.copy:
+    src: "{{ pvehost_ops }}/{{ item }}"
+    dest: /usr/local/sbin/{{ item | basename }}
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - pve-config-export/pve-config-export.sh
+  # pve-host-backup.sh is not managed yet: it has PBS_PASSWORD inline (docs/ansible.md).
+
+- name: Unit cpu-powersave (applied again when changed)
+  ansible.builtin.copy:
+    src: "{{ pvehost_ops }}/cpu-powersave.service"
+    dest: /etc/systemd/system/cpu-powersave.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart cpu-powersave
+
+- name: Units (timers take effect at their next run)
+  ansible.builtin.copy:
+    src: "{{ pvehost_ops }}/{{ item }}"
+    dest: /etc/systemd/system/{{ item | basename }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - pve-config-export/pve-config-export.service
+    - pve-config-export/pve-config-export.timer
+    - pve-host-backup/pve-host-backup.service
+    - pve-host-backup/pve-host-backup.timer
+  notify: Reload systemd
+
+- name: Flush handlers (daemon-reload before enabling)
+  ansible.builtin.meta: flush_handlers
+
+- name: Units enabled
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+  loop:
+    - cpu-powersave.service
+    - pve-config-export.timer
+    - pve-host-backup.timer

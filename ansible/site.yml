@@ -1,0 +1,7 @@
+# Everything Ansible manages. Check first, always:
+#   ansible-playbook site.yml --check --diff
+- name: Proxmox host
+  hosts: pvehost
+  gather_facts: false
+  roles:
+    - pvehost
