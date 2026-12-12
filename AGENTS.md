@@ -247,6 +247,7 @@ homelab/
 │                          #   checks: check-images.py, upstream-compose.py, image-policy.json; release-notes.py
 │                          #   (upgrade notes for pending updates) + post-comments.py
 ├── docs/                  # design notes: agent access, networking/DNS, agents box, Komodo migration
+├── ansible/               # pvehost config (files from ops/pvehost/; docs/ansible.md)
 └── terraform/             # Proxmox CTs (bpg provider, state in Postgres; docs/terraform.md)
 ```
 
@@ -287,6 +288,12 @@ read-only (phase 1), so code follows the containers: when a CT changes, change `
 The nightly drift check (`tfstate-drift`, 03:30 UTC) alerts on ntfy when they differ; its log has the
 resource names (`ssh docker-prod-ro 'sudo docker logs --tail 20 tfstate-drift'`), and `pct config <vmid>`
 on `pve-ro` shows the live values.
+
+### Ansible (pvehost config)
+[docs/ansible.md](docs/ansible.md): packages, ZFS ARC, udev rules, systemd units and scripts on pvehost; the
+files are in `ops/pvehost/`. Run `--check --diff` first, from `ansible/` on the agents box
+(`uvx --from ansible-core==2.22.1 ansible-playbook site.yml --check --diff`); it connects as `pve-root`.
+A by-hand change on pvehost goes into `ops/pvehost/` in a PR in the same session.
 
 ## Adding or updating a stack: image versions
 

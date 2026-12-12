@@ -7,7 +7,7 @@ in git: it can hold secrets and this repo is public.
 | Layer | Tool |
 |---|---|
 | Containers, PVE users/tokens/storage, later Cloudflare | Terraform (here) |
-| Config inside pvehost and the LXCs | Ansible (planned) |
+| Config inside pvehost (later the LXCs) | Ansible ([ansible.md](ansible.md)) |
 | Compose stacks | Komodo, from `docker-compose/` |
 | One-off changes | `ops/requests/` |
 

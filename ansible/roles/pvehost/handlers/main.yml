@@ -1,0 +1,21 @@
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Reload udev rules
+  ansible.builtin.shell: udevadm control --reload && udevadm trigger
+  changed_when: true
+
+# The modprobe option applies when the zfs module loads; set the live value too, and rebuild the
+# initramfs in case the module is loaded from it.
+- name: Apply ZFS ARC limit
+  ansible.builtin.shell: |
+    set -e
+    sed -n 's/^options zfs zfs_arc_max=\([0-9]*\).*/\1/p' /etc/modprobe.d/zfs.conf > /sys/module/zfs/parameters/zfs_arc_max
+    update-initramfs -u -k all
+  changed_when: true
+
+- name: Restart cpu-powersave
+  ansible.builtin.systemd_service:
+    name: cpu-powersave.service
+    state: restarted
