@@ -92,6 +92,22 @@ Not set up yet, on purpose: it needs a long-lived Firefly III token in the impor
    ([docs](https://docs.firefly-iii.org/how-to/data-importer/import/automated/)). Keep it to once a day:
    many banks allow only 4 background fetches a day.
 
+## Mail and a forgotten password
+
+No mail is sent: `MAIL_MAILER: array` drops every mail (registration, password reset, notifications).
+It is not `log`, because that would put password-reset links, token included, into the container
+log and so into Loki. To send real mail, point it at the `smtp-relay` stack (`MAIL_MAILER: smtp`,
+`MAIL_HOST: smtp-relay`, `MAIL_PORT: 8025`, `MAIL_FROM` an address smtp2go accepts), as zulip does.
+
+Until then "forgot password" does nothing. To set a new one on CT 101 (type it, then Enter; it echoes):
+
+```sh
+docker exec -it -u www-data firefly-iii php -r 'require "/var/www/html/vendor/autoload.php";
+  $a = require "/var/www/html/bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+  $u = FireflyIII\User::first(); $u->password = Illuminate\Support\Facades\Hash::make(trim(fgets(STDIN)));
+  $u->save(); echo "password changed\n";'
+```
+
 ## Upgrades
 
 Renovate PRs, label `review` (docs/image-versions.md). Firefly III migrates at startup and some

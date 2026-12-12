@@ -285,29 +285,13 @@ manual() {
   exit 1
 }
 [ -s /tmp/firefly-owner ] || manual "no ZULIP_ADMIN_EMAIL in the zulip stack env"
-# A password left in CT 101 by an earlier run is reused (its account may exist with exactly that
-# password). CT 101 answers HAVE + the password, or NONE; anything else stops here.
-SAVED=$(PVE 'pct exec 101 -- sh -c "if [ -e /root/firefly-initial-password ]; then echo HAVE; cat /root/firefly-initial-password; else echo NONE; fi"' 2>/dev/null)
-case "${SAVED%%$'\n'*}" in
-  HAVE) PW=$(printf '%s\n' "$SAVED" | sed -n 2p)
-        [ -n "$PW" ] || { unset SAVED; manual "the saved password file in CT 101 is empty; look at it first"; } ;;
-  NONE) PW="" ;;
-  *) unset SAVED; manual "could not read CT 101 (SSH/pct failed)" ;;
-esac
-unset SAVED
-if [ -n "$PW" ]; then
-  echo "owner: reusing the password an earlier run saved in CT 101"
-else
-  PW=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
-  printf '%s\n' "$PW" | PVE 'umask 077; cat > /root/ff-pw || exit 1
-         pct push 101 /root/ff-pw /root/firefly-initial-password --perms 600 --user 0 --group 0; rc=$?
-         rm -f /root/ff-pw; exit $rc' || manual "could not save a password in CT 101"
-fi
 # The PHP script carries email and password (base64 JSON, so no quoting), goes to the container on
 # stdin (never argv) and lives here only in a root-only file. It prints one STATUS line and nothing
 # else: on an error only the exception class, since messages and traces could hold the email.
+# With an empty password the script only looks: STATUS EXISTS/TAKEN if there are accounts, else EMPTY.
 umask 077
-printf '%s' "$PW" | python3 -c '
+make_php() {  # make_php: password on stdin -> /tmp/ff-owner.php
+  python3 -c '
 import base64, json, sys
 email = open("/tmp/firefly-owner").read().strip()
 b64 = base64.b64encode(json.dumps({"email": email, "password": sys.stdin.read()}).encode()).decode()
@@ -325,6 +309,7 @@ try {
         if (null !== $mine && $repo->hasRole($mine, "owner")) { echo "\nSTATUS EXISTS " . $users->count() . "\n"; exit(0); }
         echo "\nSTATUS TAKEN " . $users->count() . "\n"; exit(3);
     }
+    if ("" === $in["password"]) { echo "\nSTATUS EMPTY\n"; exit(0); }
     $user = $repo->store(["blocked" => false, "blocked_code" => null, "email" => $in["email"], "role" => "owner"]);
     $user->password = \Illuminate\Support\Facades\Hash::make($in["password"]);
     $user->save();
@@ -340,15 +325,47 @@ try {
 """.replace("B64", b64)
 open("/tmp/ff-owner.php", "w").write(php)
 '
-unset PW
+}
 # As www-data (uid 33), the app's own user: as root it could create a log file the app can't write
-RES=$(PVE 'pct exec 101 -- docker exec -i -u www-data firefly-iii php' < /tmp/ff-owner.php 2>/dev/null | grep '^STATUS ' | tail -n 1)
-rm -f /tmp/ff-owner.php /tmp/firefly-owner
+run_php() {
+  RES=$(PVE 'pct exec 101 -- docker exec -i -u www-data firefly-iii php' < /tmp/ff-owner.php 2>/dev/null | grep '^STATUS ' | tail -n 1)
+  rm -f /tmp/ff-owner.php
+}
+# Look first: an existing owner (a re-run, maybe after the password was changed and the CT 101 file
+# deleted, as the docs say) needs no password at all, so none is made or saved.
+printf '' | make_php
+run_php
+if [ "$RES" = "STATUS EMPTY" ]; then
+  # A password left in CT 101 by an earlier run is reused (its account may exist with exactly that
+  # password). CT 101 answers HAVE + the password, or NONE; anything else stops here.
+  SAVED=$(PVE 'pct exec 101 -- sh -c "if [ -e /root/firefly-initial-password ]; then echo HAVE; cat /root/firefly-initial-password; else echo NONE; fi"' 2>/dev/null)
+  case "${SAVED%%$'\n'*}" in
+    HAVE) PW=$(printf '%s\n' "$SAVED" | sed -n 2p)
+          [ -n "$PW" ] || { unset SAVED; manual "the saved password file in CT 101 is empty; look at it first"; } ;;
+    NONE) PW="" ;;
+    *) unset SAVED; manual "could not read CT 101 (SSH/pct failed)" ;;
+  esac
+  unset SAVED
+  if [ -n "$PW" ]; then
+    echo "owner: reusing the password an earlier run saved in CT 101"
+  else
+    PW=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+    printf '%s\n' "$PW" | PVE 'umask 077; cat > /root/ff-pw || exit 1
+           pct push 101 /root/ff-pw /root/firefly-initial-password --perms 600 --user 0 --group 0; rc=$?
+           rm -f /root/ff-pw; exit $rc' || manual "could not save a password in CT 101"
+  fi
+  printf '%s' "$PW" | make_php
+  unset PW
+  run_php
+fi
+rm -f /tmp/firefly-owner
 case "$RES" in
-  "STATUS CREATED"|"STATUS EXISTS 1")
-    echo "owner: account ready as owner/admin (${RES#STATUS }); registration closed (single user mode)."
+  "STATUS CREATED")
+    echo "owner: account ready as owner/admin; registration closed (single user mode)."
     echo "owner: sign in at https://firefly.\$DOMAIN with the Zulip admin email and the password in CT 101"
     echo "owner: /root/firefly-initial-password, change it, turn on 2FA, then delete that file." ;;
+  "STATUS EXISTS 1")
+    echo "owner: already set up (your owner account is the only one); nothing changed." ;;
   "STATUS EXISTS "*)
     echo "owner: your owner account exists, plus other accounts (${RES#STATUS EXISTS } in all): check"
     echo "owner: Administration -> Users and delete any you don't know."; exit 1 ;;

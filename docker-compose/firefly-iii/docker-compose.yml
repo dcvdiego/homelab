@@ -56,8 +56,10 @@ services:
       DKR_CHECK_SQLITE: "false"
       # Exactly 32 characters; the cron service below calls /api/v1/cron/<token> daily
       STATIC_CRON_TOKEN: ${FIREFLY_STATIC_CRON_TOKEN:?set in the Komodo stack env (exactly 32 characters)}
-      # No mail yet: password-reset and notification mails go to the log
-      MAIL_MAILER: log
+      # No mail yet, and mails dropped rather than logged: "log" would write password-reset links (with
+      # their token) to stdout, i.e. into Loki, which agents can read. Real mail later: smtp-relay:8025
+      # on network_default, like zulip (docs/firefly-iii.md).
+      MAIL_MAILER: array
     volumes:
       # Attachments. Owned by www-data (33:33), the user the image runs PHP as.
       - /docker/firefly-iii/upload:/var/www/html/storage/upload
