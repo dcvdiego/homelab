@@ -112,14 +112,11 @@ services:
       FALLBACK_LOCALE: en_GB
       # The default (debug) logs bank transaction data
       LOG_LEVEL: notice
-      # Bank-data providers: empty means "ask in the UI". FIRST turn on forward auth (label below): the
-      # importer's own pages have no login, and with a provider key set anyone on the LAN/tailnet could
-      # use it to fetch your bank data. CSV imports (no key) are safe: they go through your Firefly login.
-      # Enable Banking: app ID + private key with \n for newlines, in "quotes" (docs/firefly-iii.md)
-      ENABLE_BANKING_APP_ID: ${ENABLE_BANKING_APP_ID:-}
-      ENABLE_BANKING_PRIVATE_KEY: ${ENABLE_BANKING_PRIVATE_KEY:-}
-      LUNCH_FLOW_API_KEY: ${LUNCH_FLOW_API_KEY:-}
-      SIMPLEFIN_TOKEN: ${SIMPLEFIN_TOKEN:-}
+      # No bank-data provider keys (SIMPLEFIN_TOKEN, LUNCH_FLOW_API_KEY, ENABLE_BANKING_*) on purpose:
+      # the importer's pages have no login, so with a key here anyone on the LAN/tailnet could fetch your
+      # bank data with it. A key set in Komodo does nothing until a PR adds it here TOGETHER with the
+      # forward-auth label below (docs/firefly-iii.md). CSV imports need no key and go through your
+      # Firefly III login.
     depends_on:
       - app
     networks: [firefly, network_default]
@@ -129,8 +126,8 @@ services:
       - "traefik.http.routers.firefly-importer-access.entrypoints=websecure"
       - "traefik.http.routers.firefly-importer-access.service=firefly-importer"
       - "traefik.http.services.firefly-importer.loadbalancer.server.port=8080"
-      # Browser-only: forward auth is safe here. Turn it on with the Authentik provider (AGENTS.md)
-      # before adding ANY provider key above or FIREFLY_III_ACCESS_TOKEN:
+      # Browser-only: forward auth is safe here. Turn it on with the Authentik provider (AGENTS.md), in
+      # the same PR that adds a provider key or FIREFLY_III_ACCESS_TOKEN above:
       # - "traefik.http.routers.firefly-importer-access.middlewares=authentik-forwardauth@docker"
     logging: *default-logging
 

@@ -20,9 +20,10 @@ the request prints an ACTION line to add them by hand.
 
 ## First start (owner)
 
-1. **Register immediately** at `https://firefly.$DOMAIN`: the first account becomes the admin, and
-   registration stays open until you turn it off. Then *Administration → Configuration →
-   "Single user mode"* on, so nobody else can register.
+1. **Sign in**: the request already made your account (so nobody on the LAN or tailnet can register
+   first and become admin): email = the Zulip admin email, password in CT 101
+   `/root/firefly-initial-password`. Change the password (*Profile*), then delete that file.
+   Registration is closed (single user mode, Firefly III's default, once one account exists).
 2. *Profile → 2FA*: turn it on.
 3. *Profile → OAuth → Create new client*: name `Data Importer`, redirect URL
    `https://firefly-importer.$DOMAIN/callback`, **uncheck "Confidential"**. Note the client ID.
@@ -49,17 +50,21 @@ Santander and Virgin Money:
 Aggregator consents expire (often after 90 days). Expect to re-authorise each bank now and then; the
 importer then returns no new transactions.
 
-**Before adding any provider key:** turn on Authentik forward auth for the importer (Phase 2, step 1).
-The importer's pages have no login of their own: with a key in its env, anyone on the LAN or tailnet
-could use it to fetch your bank data. CSV imports need no key and go through your Firefly login.
+**Before adding any provider key:** the importer's pages have no login of their own: with a key in its
+env, anyone on the LAN or tailnet could use it to fetch your bank data. So the compose file reads no
+provider key at all. Adding one is a PR that, in the same change, adds the variable to the importer's
+`environment` (e.g. `SIMPLEFIN_TOKEN: ${SIMPLEFIN_TOKEN:?}`) and uncomments the forward-auth label,
+with the Authentik provider created first (Phase 2, step 1). CSV imports need no key and go through
+your Firefly login.
 
 ### Lloyds first (trial)
 
 - **Free, now:** Lloyds online banking → statement → *Export* → CSV. Importer → *Import file* → upload →
   map the columns (date, description, amount: Lloyds uses separate debit and credit columns) → at the
   end, *download the configuration file*. The next import reuses it in a couple of clicks.
-- **Automated (paid):** forward auth on first (above). Then, for BankSync: connect Lloyds there, create
-  a SimpleFIN setup token, put it in the Komodo stack env as `SIMPLEFIN_TOKEN`, redeploy. In the
+- **Automated (paid):** for BankSync: connect Lloyds there, create a SimpleFIN setup token, put it in
+  the Komodo stack env as `SIMPLEFIN_TOKEN`, and merge the PR that wires it in with forward auth
+  (above), which redeploys. In the
   importer, pick SimpleFIN and map the Lloyds account to your Firefly III asset account. Lunch Flow is
   the same with `LUNCH_FLOW_API_KEY`.
 

@@ -19,18 +19,25 @@
 #    passwords would not match the initialised database, a new APP_KEY would break sessions). Deploy,
 #    unless Komodo already reports the stack running: a re-run (e.g. for a DNS warning) never stops a
 #    live Firefly III (the pre-deploy backup stops it) or redeploys it.
-#    The provider keys (ENABLE_BANKING_*, LUNCH_FLOW_API_KEY, SIMPLEFIN_TOKEN) are added later by the
-#    owner in Komodo, and only after forward auth is on for the importer (docs/firefly-iii.md).
+#    No bank-data provider keys: the compose file doesn't read any until a PR adds them together with
+#    forward auth on the importer (docs/firefly-iii.md).
 # 5. Both apps answer /health with 200 through Traefik (the LAN route), or the request fails.
+# 6. Owner account, straight away (registration is open until the first account exists, and that one
+#    becomes admin): made from inside the container, email = the Zulip stack's ZULIP_ADMIN_EMAIL
+#    (never printed), a random password saved first in CT 101 /root/firefly-initial-password (mode
+#    600, never printed). Then checked to be the only account; anyone who registered first is named,
+#    with how to start over. A re-run reuses the saved password and accepts the existing owner.
 #
-# After it runs (owner, docs/firefly-iii.md): register the first user at https://firefly.$DOMAIN right
-# away (the first account registered becomes the owner/admin), turn on 2FA, and create the importer's
-# OAuth client.
+# After it runs (owner, docs/firefly-iii.md): sign in with the Zulip admin email and the saved password,
+# change it, turn on 2FA, delete /root/firefly-initial-password, and create the importer's OAuth client.
 #
-# Undo: Komodo -> Stacks -> firefly-iii -> Destroy, delete the stack; CT 101 `rm -r /docker/firefly-iii`;
+# Undo: Komodo -> Stacks -> firefly-iii -> Destroy, delete the stack; CT 101 `rm -r /docker/firefly-iii
+# /root/firefly-initial-password`;
 # delete the four records on both Technitium instances (/api/zones/records/delete).
 set -u
 PVE() { ssh -F "$OPS_SSH_CONFIG" pve "$@"; }
+# Hand-over files (domain, owner email, the owner PHP script) never outlive the run
+trap 'rm -f /tmp/firefly-domain /tmp/firefly-owner /tmp/ff-owner.php' EXIT
 
 echo "== 1. CT 101: directories"
 if PVE 'pct exec 101 -- sh -s' <<'SH'
@@ -183,8 +190,7 @@ else:
            f"FIREFLY_APP_KEY={secrets.token_hex(16)}\n"            # exactly 32 chars, [0-9a-f]
            f"FIREFLY_STATIC_CRON_TOKEN={secrets.token_hex(16)}\n"  # exactly 32 chars
            f"FIREFLY_DB_PASSWORD={secrets.token_hex(24)}\n"
-           f"FIREFLY_DB_ROOT_PASSWORD={secrets.token_hex(24)}\n"
-           "ENABLE_BANKING_APP_ID=\nENABLE_BANKING_PRIVATE_KEY=\nLUNCH_FLOW_API_KEY=\nSIMPLEFIN_TOKEN=\n")
+           f"FIREFLY_DB_ROOT_PASSWORD={secrets.token_hex(24)}\n")
     config = {"server_id": servers[SERVER], "project_name": NAME,
               "git_provider": "github.com", "git_https": True, "repo": "dcvdiego/homelab", "branch": "main",
               "run_directory": RUN_DIR, "file_paths": ["docker-compose.yml"],
@@ -223,8 +229,15 @@ else:
             print(f"  stage {log.get('stage')}: {err}")
     ok &= bool(u.get("success"))
 
-fd = os.open("/tmp/firefly-domain", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-os.write(fd, domain.encode()); os.close(fd)
+def secret_file(path, value):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, value.encode()); os.close(fd)
+
+# Owner account email (step 6): the Zulip admin email, as for Karakeep. Never printed.
+owner = env_of("zulip").get("ZULIP_ADMIN_EMAIL", "").strip() if "zulip" in stacks else ""
+if owner:
+    secret_file("/tmp/firefly-owner", owner)
+secret_file("/tmp/firefly-domain", domain)
 sys.exit(0 if ok else 1)
 PY
 
@@ -255,7 +268,96 @@ if [ "$reach" != ok ]; then
   echo "Not reachable on the LAN route: don't register yet. Re-running this request won't redeploy a running stack."
   exit 1
 fi
-# Firefly III can't make its first user outside its test mode (system:create-first-user refuses), so
-# the owner does it in the browser. Until then anyone on the LAN/tailnet could register first.
-echo "!!! Registration is OPEN: the first account becomes admin. Owner: register at https://firefly.\$DOMAIN"
-echo "!!! now, then Administration -> Configuration -> Single user mode (docs/firefly-iii.md, First start)."
+
+echo "== 6. Owner account"
+# Registration is open until the first account exists, and that account becomes the owner (admin). So
+# the request makes it right away, from inside the container, the way Firefly III's own
+# system:create-first-user does (that command refuses outside its test mode): UserRepository::store
+# with role "owner", the password, then the NewUserRegistered event (its listener creates the user's
+# group; the queue is "sync", so it runs inline). Single user mode is on by default, so registration
+# closes with this account. Then it checks this is the ONLY account: anyone who registered first shows
+# up here. Email = the Zulip admin email (never printed); password saved in CT 101 first, never printed.
+manual() {
+  echo "owner: $1"
+  echo "owner: !!! Registration is still OPEN (first account = admin). Fix that and re-run this request,"
+  echo "owner: !!! or register yourself at https://firefly.\$DOMAIN now (docs/firefly-iii.md, First start)."
+  rm -f /tmp/firefly-owner /tmp/ff-owner.php
+  exit 1
+}
+[ -s /tmp/firefly-owner ] || manual "no ZULIP_ADMIN_EMAIL in the zulip stack env"
+# A password left in CT 101 by an earlier run is reused (its account may exist with exactly that
+# password). CT 101 answers HAVE + the password, or NONE; anything else stops here.
+SAVED=$(PVE 'pct exec 101 -- sh -c "if [ -e /root/firefly-initial-password ]; then echo HAVE; cat /root/firefly-initial-password; else echo NONE; fi"' 2>/dev/null)
+case "${SAVED%%$'\n'*}" in
+  HAVE) PW=$(printf '%s\n' "$SAVED" | sed -n 2p)
+        [ -n "$PW" ] || { unset SAVED; manual "the saved password file in CT 101 is empty; look at it first"; } ;;
+  NONE) PW="" ;;
+  *) unset SAVED; manual "could not read CT 101 (SSH/pct failed)" ;;
+esac
+unset SAVED
+if [ -n "$PW" ]; then
+  echo "owner: reusing the password an earlier run saved in CT 101"
+else
+  PW=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+  printf '%s\n' "$PW" | PVE 'umask 077; cat > /root/ff-pw || exit 1
+         pct push 101 /root/ff-pw /root/firefly-initial-password --perms 600 --user 0 --group 0; rc=$?
+         rm -f /root/ff-pw; exit $rc' || manual "could not save a password in CT 101"
+fi
+# The PHP script carries email and password (base64 JSON, so no quoting), goes to the container on
+# stdin (never argv) and lives here only in a root-only file. It prints one STATUS line and nothing
+# else: on an error only the exception class, since messages and traces could hold the email.
+umask 077
+printf '%s' "$PW" | python3 -c '
+import base64, json, sys
+email = open("/tmp/firefly-owner").read().strip()
+b64 = base64.b64encode(json.dumps({"email": email, "password": sys.stdin.read()}).encode()).decode()
+php = r"""<?php
+try {
+    require "/var/www/html/vendor/autoload.php";
+    $app = require "/var/www/html/bootstrap/app.php";
+    $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $in    = json_decode(base64_decode("B64"), true);
+    $repo  = app(\FireflyIII\Repositories\User\UserRepositoryInterface::class);
+    $users = \FireflyIII\User::all();
+    if ($users->count() > 0) {
+        $mine = $users->firstWhere("email", $in["email"]);
+        // A re-run after this step worked (the password may have been changed since): fine
+        if (null !== $mine && $repo->hasRole($mine, "owner")) { echo "\nSTATUS EXISTS " . $users->count() . "\n"; exit(0); }
+        echo "\nSTATUS TAKEN " . $users->count() . "\n"; exit(3);
+    }
+    $user = $repo->store(["blocked" => false, "blocked_code" => null, "email" => $in["email"], "role" => "owner"]);
+    $user->password = \Illuminate\Support\Facades\Hash::make($in["password"]);
+    $user->save();
+    $user->setRememberToken(\Illuminate\Support\Str::random(60));
+    event(new \FireflyIII\Events\Security\System\NewUserRegistered(new \FireflyIII\Notifications\Notifiables\OwnerNotifiable(), $user));
+    $fresh = \FireflyIII\User::find($user->id);
+    $n     = \FireflyIII\User::count();
+    $done  = $repo->hasRole($fresh, "owner") && null !== $fresh->user_group_id;
+    echo "\nSTATUS " . (1 !== $n ? "RACE $n" : ($done ? "CREATED" : "INCOMPLETE")) . "\n";
+} catch (\Throwable $e) {
+    echo "\nSTATUS ERROR " . get_class($e) . "\n"; exit(4);
+}
+""".replace("B64", b64)
+open("/tmp/ff-owner.php", "w").write(php)
+'
+unset PW
+# As www-data (uid 33), the app's own user: as root it could create a log file the app can't write
+RES=$(PVE 'pct exec 101 -- docker exec -i -u www-data firefly-iii php' < /tmp/ff-owner.php 2>/dev/null | grep '^STATUS ' | tail -n 1)
+rm -f /tmp/ff-owner.php /tmp/firefly-owner
+case "$RES" in
+  "STATUS CREATED"|"STATUS EXISTS 1")
+    echo "owner: account ready as owner/admin (${RES#STATUS }); registration closed (single user mode)."
+    echo "owner: sign in at https://firefly.\$DOMAIN with the Zulip admin email and the password in CT 101"
+    echo "owner: /root/firefly-initial-password, change it, turn on 2FA, then delete that file." ;;
+  "STATUS EXISTS "*)
+    echo "owner: your owner account exists, plus other accounts (${RES#STATUS EXISTS } in all): check"
+    echo "owner: Administration -> Users and delete any you don't know."; exit 1 ;;
+  "STATUS TAKEN "*|"STATUS RACE "*)
+    echo "owner: !!! another account registered FIRST and is the admin (${RES#STATUS }). Firefly III is new"
+    echo "owner: !!! and empty, so start it over: Komodo -> firefly-iii -> Destroy; CT 101:"
+    echo "owner: !!! rm -rf /docker/firefly-iii/db/*; then re-run this request."; exit 1 ;;
+  "STATUS INCOMPLETE")
+    echo "owner: account created but its role or group didn't read back; sign in and check before use"; exit 1 ;;
+  *)
+    manual "account not confirmed (${RES:-no answer from the container}); password kept in CT 101 for the re-run" ;;
+esac
