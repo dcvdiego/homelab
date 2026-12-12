@@ -1,0 +1,103 @@
+# Grafana alerting from git: two rules that catch memory trouble before (or as) it hurts, sent to ntfy.
+# docs/monitoring.md -> Alerts. ${GRAFANA_NTFY_TOKEN} below is filled from the environment; the alert
+# templates keep a single "$" ($labels, $values): on Grafana 12.0.2 "$$" is stored literally.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: ntfy
+    receivers:
+      - uid: ntfy-homelab
+        type: webhook
+        settings:
+          # ntfy's built-in "grafana" template turns the webhook JSON into a title and message
+          url: http://ntfy/homelab?template=grafana
+          httpMethod: POST
+          authorization_scheme: Bearer
+          # ntfy user "grafana", write-only on homelab (ops/requests/2026-12-11-grafana-alerts.sh)
+          authorization_credentials: ${GRAFANA_NTFY_TOKEN}
+          # Short enough for a phone: one line per alert (summary), then what to do, and a resolved notice
+          title: >-
+            {{ if eq .Status "resolved" }}Resolved: {{ end }}{{ .CommonLabels.alertname }}
+          message: |-
+            {{ range .Alerts }}{{ if eq .Status "resolved" }}OK again: {{ end }}{{ .Annotations.summary }}
+            {{ end }}{{ if eq .Status "firing" }}
+            {{ (index .Alerts 0).Annotations.description }}{{ end }}
+
+policies:
+  - orgId: 1
+    receiver: ntfy
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 12h
+
+groups:
+  - orgId: 1
+    name: proxmox-memory
+    folder: Homelab
+    interval: 1m
+    rules:
+      # A CT near its memory limit for 10 min. On 2026-12-05 docker-tower sat at 97 % of 1.5 GB before
+      # the OOM killer fired; nothing else peaked above 65 % that week.
+      - uid: lxc-memory-high
+        title: LXC memory above 90 %
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.name }} ({{ $labels.id }}) at {{ humanizePercentage $values.A.Value }} of its memory"
+          description: >-
+            Raise it in terraform/containers.tf (phase 1: pct set plus the same PR, AGENTS.md), or find what grew:
+            ssh <host>-ro 'sudo docker stats --no-stream'.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (pve_memory_usage_bytes{id=~"lxc/.+"} / pve_memory_size_bytes{id=~"lxc/.+"})
+                * on(id) group_left(name) pve_guest_info
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.9]}
+
+      # Any OOM kill on pvehost: /proc/vmstat counts memcg kills inside CTs too. 10 in the 30 days before
+      # this rule, none of them noticed at the time.
+      - uid: pvehost-oom-kill
+        title: OOM kill on pvehost
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ humanize $values.A.Value }} process(es) killed for lack of memory in the last 10 min"
+          description: >-
+            Which CT and process: ssh pve-ro "journalctl -k --since -15min | grep -E 'oom_memcg|Killed process'"
+            (oom_memcg=/lxc/<vmid>).
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: increase(node_vmstat_oom_kill{instance="192.168.1.148:9100"}[10m])
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}

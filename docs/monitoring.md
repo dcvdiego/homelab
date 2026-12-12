@@ -11,10 +11,30 @@ are mounted from git (Komodo's checkout), so a merge plus a deploy changes them.
 | Frigate | its `/api/metrics` | Prometheus | — |
 | Logs (all containers, `/var/log`) | Alloy | Loki, 14 days | Logging Dashboard via Loki, Logs / App |
 | Up/down, alerts to ntfy | Uptime Kuma | its embedded MariaDB | status page |
+| Memory near the limit, OOM kills, alerts to ntfy | Grafana alerting on Prometheus (below) | Grafana's database, rules from git | Alerting → Alert rules |
 
 Prometheus keeps 30 days, capped at 5 GB on disk. There used to be a second database, InfluxDB 2, fed by
 Telegraf. It was removed on 2026-11-26: Prometheus does the same job with one database instead of two, and
 the Proxmox feed into InfluxDB had already stopped working.
+
+## Alerts
+
+Uptime Kuma pages when something is **down**. Grafana pages on what comes before that, from Prometheus.
+Rules, contact point and policy are provisioned from `grafana/provisioning/alerting/homelab.yml` (read-only
+in the UI; change them in git):
+
+| Rule | Fires when | First thing to check |
+|---|---|---|
+| LXC memory above 90 % | a CT stays above 90 % of its memory limit for 10 min (`pve_memory_usage_bytes / pve_memory_size_bytes`) | `ssh <host>-ro 'sudo docker stats --no-stream'`; if it's real growth, raise the CT's memory in `terraform/containers.tf` |
+| OOM kill on pvehost | any OOM kill in the last 10 min (`node_vmstat_oom_kill` on pvehost counts kills inside CTs too) | `ssh pve-ro "journalctl -k --since -15min \| grep -E 'oom_memcg\|Killed process'"`: `oom_memcg=/lxc/<vmid>` names the CT |
+
+Both go to ntfy topic `homelab` as user `grafana` (token `GRAFANA_NTFY_TOKEN` in the monitoring stack env,
+set by `ops/requests/2026-12-11-grafana-alerts.sh`), with a short title and one line per CT. A firing alert
+repeats every 12 h; when it clears you get "Resolved: …".
+
+Why: on 2026-12-05 docker-tower (CT 104) sat at 97 % of 1.5 GB and the OOM killer took Renovate and
+pr-agent at 01:30. Nobody heard about it; the fix (4 GB by hand) only surfaced as Terraform drift. Ten OOM
+kills in the 30 days before these rules went unnoticed.
 
 ## Memory
 

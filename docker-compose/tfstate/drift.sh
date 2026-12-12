@@ -85,7 +85,16 @@ check() {
     0) log "no drift" ;;
     2)
       summary=$(grep -E '^Plan:' "$W/plan.log")
-      what=$(grep -E '^  # .* (will be|must be)' "$W/plan.log" | sed 's/^  # //' | head -n 20)
+      # Resource headers plus the changed attributes and their blocks ("~ memory {", "~ dedicated = 4096 -> 1536"):
+      # ntfy needs a login, unlike Loki, so values go in the alert but not in the log. Terraform already
+      # prints "(sensitive value)" for attributes the provider marks sensitive.
+      what=$(awk '
+        /^Terraform will perform the following actions/ { on = 1; next }
+        !on { next }
+        /^  # .* (will be|must be)/ { sub(/^  # /, ""); print; next }
+        /^  (~|\+|-|-\/\+|\+\/-) resource / { next }
+        /^ +(~|\+|-) / { sub(/^    /, "  "); print }
+      ' "$W/plan.log" | head -n 30)
       log "DRIFT: $summary"
       notify "Terraform drift on pvehost" "warning" "high" "${summary:-Plan is not empty}
 $what

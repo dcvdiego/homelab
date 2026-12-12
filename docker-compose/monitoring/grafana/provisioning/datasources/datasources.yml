@@ -10,6 +10,7 @@ deleteDatasources:
 
 datasources:
   - name: prometheus
+    uid: prometheus          # fixed, for the alert rules in ../alerting (dashboards pick it via ${ds})
     type: prometheus
     access: proxy
     url: http://prometheus:9090
