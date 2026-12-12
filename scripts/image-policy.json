@@ -345,6 +345,12 @@
     },
     "getmeili/meilisearch": {
       "link": "https://docs.karakeep.app/administration/meilisearch-upgrade"
+    },
+    "fireflyiii/core": {
+      "github": "firefly-iii/firefly-iii"
+    },
+    "fireflyiii/data-importer": {
+      "github": "firefly-iii/data-importer"
     }
   }
 }

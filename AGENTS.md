@@ -467,6 +467,13 @@ Windmill scripts are **TypeScript on Bun** (`.ts` under `windmill/`), never Pyth
 in a script without a schedule and is imported relatively (`./lib`). How to change and test them:
 [windmill/README.md](windmill/README.md#changing-a-script).
 
+## Firefly III (personal finance)
+
+Komodo stack **firefly-iii** (server docker-prod), `https://firefly.$DOMAIN` + importer
+`https://firefly-importer.$DOMAIN`, compose `docker-compose/firefly-iii/`. Holds the owner's bank
+transactions: agents don't read its database, importer logs or stack env. First start, bank-data
+providers for UK banks, backups: [docs/firefly-iii.md](docs/firefly-iii.md).
+
 ## Rules
 
 - **API first, SSH last**: Always use Proxmox API / Komodo / local CLIs before falling back to SSH. Never use `homelab-root` if there's an API or non-root SSH alternative. See Access Priority table above.
