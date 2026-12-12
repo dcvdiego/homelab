@@ -11,8 +11,15 @@
 #    scripts/pre-deploy-backup.sh firefly-iii), env DOMAIN (copied from the traefik stack) and
 #    FIREFLY_APP_KEY, FIREFLY_STATIC_CRON_TOKEN (32 hex chars each), FIREFLY_DB_PASSWORD,
 #    FIREFLY_DB_ROOT_PASSWORD (generated here, never printed). An existing stack is left alone (new DB
-#    passwords would not match the initialised database, a new APP_KEY would break sessions). Deploy.
+#    passwords would not match the initialised database, a new APP_KEY would break sessions). Deploy,
+#    unless Komodo already reports the stack running: a re-run (e.g. for a DNS warning) never stops a
+#    live Firefly III (the pre-deploy backup stops it) or redeploys it.
 #    The provider keys (ENABLE_BANKING_*, LUNCH_FLOW_API_KEY) are added later by the owner in Komodo.
+# 4. Both hostnames answer through Traefik (the LAN/tailnet route).
+# 5. From the internet both must land on Cloudflare Access (the *.$DOMAIN wildcard app), checked from
+#    outside like the karakeep request.
+#    Registration is open until the owner registers (the first account becomes admin), so if either
+#    answers WITHOUT Access the stack is stopped right away and the request fails.
 #
 # After it runs (owner, docs/firefly-iii.md): register the first user at https://firefly.$DOMAIN right
 # away (the first account registered becomes the owner/admin), turn on 2FA, and create the importer's
@@ -60,7 +67,9 @@ ok = True
 NAME, SERVER, RUN_DIR = "firefly-iii", "docker-prod", "docker-compose/firefly-iii"
 PRE = "sh ../../scripts/pre-deploy-backup.sh firefly-iii"
 
-stacks = {s["name"] for s in komodo("read", "ListStacks", {"limit": 500})}
+listed = komodo("read", "ListStacks", {"limit": 500})
+stacks = {s["name"] for s in listed}
+state = {s["name"]: ((s.get("info") or {}).get("state") or "") for s in listed}.get(NAME, "")
 # DOMAIN: the one Traefik serves (its certificate covers *.$DOMAIN). Never printed.
 domain = env_of("traefik").get("DOMAIN", "").strip() if "traefik" in stacks else ""
 if not domain:
@@ -111,24 +120,29 @@ else:
     if not good:
         sys.exit(1)
 
-# First deploy: the pre-deploy skips (nothing running yet). Allow 20 min for the image pulls.
-uid = komodo("execute", "DeployStack", {"stack": NAME}, timeout=300)["_id"]["$oid"]
-u = {}
-for _ in range(240):
-    u = komodo("read", "GetUpdate", {"id": uid})
-    if u.get("status") == "Complete":
-        break
-    time.sleep(5)
-print(f"komodo: deploy firefly-iii: {'ok' if u.get('success') else 'FAILED'}")
-# Failed stages: name and error tail only, every stack env value redacted (results are agent-readable)
-vals = [v.strip() for v in env_of(NAME).values() if len(v.strip()) >= 4]
-for log in u.get("logs", []):
-    if not log.get("success"):
-        err = (log.get("stderr") or "")[-1500:]
-        for v in vals:
-            err = err.replace(v, "<redacted>")
-        print(f"  stage {log.get('stage')}: {err}")
-ok &= bool(u.get("success"))
+if state.lower() == "running":
+    # A re-run: Firefly III is up. Deploying would stop it for the pre-deploy backup and recreate it.
+    print("komodo: firefly-iii already running; not redeployed")
+else:
+    # First deploy: the pre-deploy skips (nothing running yet). Allow 20 min for the image pulls. A stack
+    # that exists but isn't running (an earlier run's deploy failed) is deployed again here.
+    uid = komodo("execute", "DeployStack", {"stack": NAME}, timeout=300)["_id"]["$oid"]
+    u = {}
+    for _ in range(240):
+        u = komodo("read", "GetUpdate", {"id": uid})
+        if u.get("status") == "Complete":
+            break
+        time.sleep(5)
+    print(f"komodo: deploy firefly-iii: {'ok' if u.get('success') else 'FAILED'}")
+    # Failed stages: name and error tail only, every stack env value redacted (results are agent-readable)
+    vals = [v.strip() for v in env_of(NAME).values() if len(v.strip()) >= 4]
+    for log in u.get("logs", []):
+        if not log.get("success"):
+            err = (log.get("stderr") or "")[-1500:]
+            for v in vals:
+                err = err.replace(v, "<redacted>")
+            print(f"  stage {log.get('stage')}: {err}")
+    ok &= bool(u.get("success"))
 
 fd = os.open("/tmp/firefly-domain", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 os.write(fd, domain.encode()); os.close(fd)
@@ -149,3 +163,43 @@ for host in firefly firefly-importer; do
   echo "$host.\$DOMAIN: HTTP $code"
 done
 PVE 'pct exec 101 -- docker ps --filter name=firefly-iii --format "{{.Names}}: {{.Status}}"'
+
+echo "== 5. From the internet: behind Cloudflare Access"
+# Public DNS via Cloudflare's DoH (local DNS answers with Traefik), then the request to that address:
+# it must be redirected to Cloudflare Access, never answered by Firefly III (open registration).
+unprotected=no unknown=no
+for host in firefly firefly-importer; do
+  PUB=$(curl -4 -sS --max-time 15 -H 'accept: application/dns-json' \
+          "https://cloudflare-dns.com/dns-query?name=$host.$D&type=A" |
+        python3 -c 'import json, sys; a = [x["data"] for x in json.load(sys.stdin).get("Answer", []) if x["type"] == 1]; print(a[0] if a else "")' 2>/dev/null)
+  LOC="" GOT=no
+  if [ -n "$PUB" ]; then
+    LOC=$(curl -4 -sS -o /dev/null --max-time 20 -w '%{redirect_url}' \
+            --resolve "$host.$D:443:$PUB" "https://$host.$D/" 2>/dev/null) && GOT=yes
+  fi
+  case "$GOT:$LOC" in
+    yes:https://*.cloudflareaccess.com/*) echo "$host.\$DOMAIN public route: behind Cloudflare Access" ;;
+    yes:*) echo "$host.\$DOMAIN public route: !!! answered WITHOUT Cloudflare Access"; unprotected=yes ;;
+    *) echo "$host.\$DOMAIN public route: could not check (public DNS lookup or request failed)"; unknown=yes ;;
+  esac
+done
+if [ "$unprotected" = yes ]; then
+  # Stop it now rather than leave registration open to the internet; nothing is deleted
+  python3 - <<'PY'
+import json, os, urllib.request
+req = urllib.request.Request(f"{os.environ['KOMODO_URL']}/execute/StopStack",
+                             json.dumps({"stack": "firefly-iii"}).encode(),
+                             {"Content-Type": "application/json", "x-api-key": os.environ["KOMODO_API_KEY"],
+                              "x-api-secret": os.environ["KOMODO_API_SECRET"]}, method="POST")
+try:
+    urllib.request.urlopen(req, timeout=120).read()
+    print("komodo: firefly-iii STOPPED (not behind Access). Fix the Access app for *.$DOMAIN, then start it in Komodo.")
+except Exception as e:
+    print(f"komodo: could not stop firefly-iii ({e.__class__.__name__}): stop it in Komodo NOW")
+PY
+  exit 1
+fi
+if [ "$unknown" = yes ]; then
+  echo "Not confirmed behind Access: don't register until it is. Re-run this request (it won't redeploy)."
+  exit 1
+fi
