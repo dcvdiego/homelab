@@ -232,7 +232,8 @@ echo "== 5. Reachable through Traefik"
 D=$(cat /tmp/firefly-domain); rm -f /tmp/firefly-domain
 # First start runs the migrations: allow 5 min. Forced IPv4 + --resolve: never out through Cloudflare.
 # Step 2 can't see this route (Access answers at Cloudflare's edge), so it must work here or fail.
-# /health on both apps: 200 "OK" from the app itself (Firefly III's also queries the database), so a
+# /health on both apps (routes/web.php in firefly-iii and in data-importer v2.3.5, HealthcheckController:
+# 200 "OK"; Firefly III's also queries the database), answered by the app itself, so a
 # router in front of a crash-looping container doesn't pass. Checked from the agents box, which
 # resolves through docker-tower: the tailnet's DNS (docker-prod) is only covered by step 3's ACTION.
 reach=ok
