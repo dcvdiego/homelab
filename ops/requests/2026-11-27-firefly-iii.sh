@@ -21,7 +21,7 @@
 #    live Firefly III (the pre-deploy backup stops it) or redeploys it.
 #    The provider keys (ENABLE_BANKING_*, LUNCH_FLOW_API_KEY, SIMPLEFIN_TOKEN) are added later by the
 #    owner in Komodo, and only after forward auth is on for the importer (docs/firefly-iii.md).
-# 5. Both hostnames answer through Traefik (the LAN/tailnet route) with 2xx/3xx, or the request fails.
+# 5. Both apps answer /health with 200 through Traefik (the LAN route), or the request fails.
 #
 # After it runs (owner, docs/firefly-iii.md): register the first user at https://firefly.$DOMAIN right
 # away (the first account registered becomes the owner/admin), turn on 2FA, and create the importer's
@@ -232,17 +232,20 @@ echo "== 5. Reachable through Traefik"
 D=$(cat /tmp/firefly-domain); rm -f /tmp/firefly-domain
 # First start runs the migrations: allow 5 min. Forced IPv4 + --resolve: never out through Cloudflare.
 # Step 2 can't see this route (Access answers at Cloudflare's edge), so it must work here or fail.
+# /health on both apps: 200 "OK" from the app itself (Firefly III's also queries the database), so a
+# router in front of a crash-looping container doesn't pass. Checked from the agents box, which
+# resolves through docker-tower: the tailnet's DNS (docker-prod) is only covered by step 3's ACTION.
 reach=ok
 for host in firefly firefly-importer; do
   code=000
   for _ in $(seq 1 60); do
     code=$(curl -4 -sS -o /dev/null -w '%{http_code}' --max-time 10 \
-             --resolve "$host.$D:443:192.168.1.224" "https://$host.$D/" 2>/dev/null) || code=000
-    case "$code" in 2*|3*) break ;; esac
+             --resolve "$host.$D:443:192.168.1.224" "https://$host.$D/health" 2>/dev/null) || code=000
+    [ "$code" = 200 ] && break
     sleep 5
   done
   case "$code" in
-    2*|3*) echo "$host.\$DOMAIN: HTTP $code" ;;
+    200) echo "$host.\$DOMAIN/health: 200" ;;
     *) echo "$host.\$DOMAIN: HTTP $code after 5 min: FAILED (router, DNS or the container; see below)"; reach=failed ;;
   esac
 done
@@ -251,3 +254,7 @@ if [ "$reach" != ok ]; then
   echo "Not reachable on the LAN route: don't register yet. Re-running this request won't redeploy a running stack."
   exit 1
 fi
+# Firefly III can't make its first user outside its test mode (system:create-first-user refuses), so
+# the owner does it in the browser. Until then anyone on the LAN/tailnet could register first.
+echo "!!! Registration is OPEN: the first account becomes admin. Owner: register at https://firefly.\$DOMAIN"
+echo "!!! now, then Administration -> Configuration -> Single user mode (docs/firefly-iii.md, First start)."

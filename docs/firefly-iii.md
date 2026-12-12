@@ -14,7 +14,9 @@ Personal finance manager plus its Data Importer, stack `firefly-iii` on docker-p
 | Backups | vzdump/PBS (`/docker`), nightly MariaDB dump (`scripts/db-dumps.sh`), Komodo pre-deploy |
 
 Reachable on LAN/tailnet directly (Technitium split DNS → Traefik) and from outside only through
-Cloudflare Access (tunnel wildcard). Phone apps therefore work on the tailnet, not over the internet.
+Cloudflare Access (tunnel wildcard). Phone apps therefore work on the tailnet, not over the internet,
+once docker-prod's Technitium has the records: its API token is rejected in every request so far, so
+the request prints an ACTION line to add them by hand.
 
 ## First start (owner)
 
