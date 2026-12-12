@@ -130,7 +130,7 @@ echo "grafana: healthy"
 glog=$(PVE "pct exec 101 -- docker logs --since 5m grafana 2>&1") || { echo "grafana: could not read its log"; exit 1; }
 errs=$(printf '%s\n' "$glog" | grep -i -E 'provisioning' | grep -i -E 'level=error' | head -n 5 || true)
 if [ -n "$errs" ]; then echo "provisioning errors:"; printf '%s\n' "$errs" | cut -c1-300; exit 1; fi
-echo "provisioning: no errors (rules lxc-memory-high, pvehost-oom-kill; contact point ntfy)"
+echo "provisioning: no errors (alert rules and contact point ntfy)"
 # The script runs in the container's sh (stdin), so the token is expanded there and reaches the socket via
 # the builtin printf: never on an argv. stdin to nc is held open: BusyBox nc half-closes on EOF.
 status=$(PVE 'pct exec 101 -- docker exec -i grafana sh -s' <<'SH'
