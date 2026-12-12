@@ -1,6 +1,6 @@
 services:
   termix:
-    image: bugattiguy527/termix:release-1.11.2@sha256:1aeabcb75c70f2171879014c25a08b90164dd7350be86ae45c7eb7d9191a8428
+    image: bugattiguy527/termix:26.12.0@sha256:8c45ce666f4f06aad27980c64c268e484e8b83a7e8dd2e98cc57f7ce6423c65e
     container_name: termix
     restart: unless-stopped
     network_mode: host
