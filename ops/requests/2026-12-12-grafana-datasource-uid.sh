@@ -17,7 +17,11 @@ WANT=afhs5d6i6q328f
 uid() {
   PVE 'sh -s' <<'SH'
 set -eu
-d=/flash/subvols/subvol-100-disk-0/grafana-monitoring/grafana/grafana.db
+# Grafana's data is /docker/grafana-monitoring/grafana inside CT 101; find what CT 101 mounts at /docker
+# (a bind mount of the shared /flash/subvols/subvol-100-disk-0 today, or a storage volume).
+src=$(pct config 101 | sed -n 's|^mp[0-9]*: \([^,]*\),mp=/docker\(,.*\)\{0,1\}$|\1|p')
+case $src in /*) ;; ?*) src=$(pvesm path "$src") ;; *) echo "CT 101 has no /docker mount" >&2; exit 1 ;; esac
+d=$src/grafana-monitoring/grafana/grafana.db
 t=$(mktemp)
 trap 'rm -f "$t"' EXIT
 sqlite3 "file:$d?mode=ro" ".backup $t"
