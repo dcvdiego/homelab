@@ -32,6 +32,9 @@ services:
       VIKUNJA_DATABASE_USER: vikunja
       VIKUNJA_DATABASE_DATABASE: vikunja
       VIKUNJA_SERVICE_JWTSECRET: ${VIKUNJA_JWT_SECRET}
+      # Accounts: you and your partner. Sign-ups are on by default; new accounts are made by opening
+      # this briefly, or with `docker exec notes-vikunja-1 /app/vikunja/vikunja user create`.
+      VIKUNJA_SERVICE_ENABLEREGISTRATION: "false"
     volumes:
       - /docker/vikunja/files:/app/vikunja/files
     depends_on:
