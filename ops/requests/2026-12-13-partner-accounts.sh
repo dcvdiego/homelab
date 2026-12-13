@@ -33,17 +33,32 @@ echo "== 0. Partner details (Komodo variables)"
 python3 - <<'PY' || exit 1
 import json, os, re, shlex, sys, urllib.request
 
-def var(name):
+def komodo(typ, params):
     req = urllib.request.Request(
-        f"{os.environ['KOMODO_URL']}/read/GetVariable", json.dumps({"name": name}).encode(),
+        f"{os.environ['KOMODO_URL']}/read/{typ}", json.dumps(params).encode(),
         {"Content-Type": "application/json", "x-api-key": os.environ["KOMODO_API_KEY"],
          "x-api-secret": os.environ["KOMODO_API_SECRET"]}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return (json.loads(r.read()).get("value") or "").strip()
-    except Exception as e:  # missing variable: Komodo answers an error status
-        print(f"komodo: {name}: not readable ({type(e).__name__})")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())
+
+# Komodo unreachable or the key refused is a different problem from a missing variable: list first,
+# so only a variable that really isn't there leads to "add it".
+try:
+    names = {v.get("name") for v in komodo("ListVariables", {})}
+except Exception as e:
+    sys.exit(f"komodo: could not list variables ({type(e).__name__}: {getattr(e, 'code', '')}); check Komodo"
+             " and the runner's API key, not the variables")
+
+
+def var(name):
+    if name not in names:
+        print(f"komodo: variable {name} not found")
         return ""
+    try:
+        return (komodo("GetVariable", {"name": name}).get("value") or "").strip()
+    except Exception as e:
+        sys.exit(f"komodo: {name} exists but could not be read ({type(e).__name__}); check Komodo")
+
 
 email, user = var("PARTNER_EMAIL"), var("PARTNER_VIKUNJA_USERNAME").lower()
 ok = True
@@ -193,8 +208,16 @@ v=$?
 PVE 'pct exec 101 -- rm -f /root/partner.env'
 
 echo "== Next"
-echo "Zulip: they get an email from Zulip; the link signs them up straight into #home. Not arrived?"
-echo "  Organization settings -> Invitations -> Resend."
-echo "Vikunja: give them their username and the password from CT 101 /root/partner-vikunja-initial-password"
-echo "  (https://tasks.\$DOMAIN, or Tasks.org via CalDAV); they change it, then delete that file."
+if [ "$z" -eq 0 ]; then
+  echo "Zulip: they get an email from Zulip; the link signs them up straight into #home. Not arrived?"
+  echo "  Organization settings -> Invitations -> Resend."
+else
+  echo "Zulip: NOT done (see step 1); invite them from Zulip -> Invite users, or fix and re-run"
+fi
+if [ "$v" -eq 0 ]; then
+  echo "Vikunja: give them their username and the password from CT 101 /root/partner-vikunja-initial-password"
+  echo "  (https://tasks.\$DOMAIN, or Tasks.org via CalDAV); they change it, then delete that file."
+else
+  echo "Vikunja: NOT done (see step 2+3); don't hand anything over yet"
+fi
 [ "$z" -eq 0 ] && [ "$v" -eq 0 ]
