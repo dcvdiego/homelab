@@ -1,10 +1,10 @@
+#!/usr/bin/env bash
 # Paperless-ngx (docker-compose/paperless) on docker-prod: https://paperless.$DOMAIN
 # Productivity system phase 3 (docs/productivity.md, docs/paperless.md): OCR document management
 # with PostgreSQL 18, Valkey 9, Gotenberg and Apache Tika.
 #
 # 1. CT 101: /docker/paperless/{db,data,media,export,consume} (db 999:999 mode 700 for Postgres 18;
-#    app dirs 1000:1000 mode 750 for USERMAP_UID/GID 1000), and update /docker/scripts/db-dumps.sh
-#    so nightly dumps include paperless-db.
+#    app dirs 1000:1000 mode 750 for USERMAP_UID/GID 1000).
 # 2. DNS on both Technitium instances: paperless.homelab.lan and paperless.$DOMAIN (split DNS, A
 #    only) -> 192.168.1.224 (Traefik). No Cloudflare record or tunnel rule: the *.$DOMAIN tunnel
 #    wildcard already reaches Traefik behind Cloudflare Access (like windmill and karakeep).
@@ -17,10 +17,12 @@
 #    (the route LAN/tailnet clients take), and verify the public route lands on Cloudflare Access.
 # 5. Initial superuser ("admin"): created only if no superuser exists yet. Password generated on
 #    CT 101 and written to /root/paperless-initial-password (mode 600, never printed).
+# 6. Nightly DB dumps: update CT 101 /docker/scripts/db-dumps.sh (after deploy succeeds) so
+#    paperless-db is included in nightly dumps.
 #
 # Undo: Komodo -> Stacks -> paperless -> Destroy, delete the stack; CT 101 `rm -r /docker/paperless
-# /root/paperless-initial-password`; delete both records on both Technitium instances
-# (/api/zones/records/delete).
+# /root/paperless-initial-password` and remove `paperless-db` from /docker/scripts/db-dumps.sh;
+# delete both records on both Technitium instances (/api/zones/records/delete).
 set -u
 PVE() { ssh -F "$OPS_SSH_CONFIG" pve "$@"; }
 umask 077
@@ -107,7 +109,7 @@ trap on_exit EXIT
 rm -f /tmp/pl-actions
 trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 
-echo "== 1. CT 101: directories and db-dumps.sh"
+echo "== 1. CT 101: directories"
 if PVE 'pct exec 101 -- sh -s' <<'SH'
 set -eu
 mkdir -p /docker/paperless/db /docker/paperless/data /docker/paperless/media \
@@ -125,15 +127,6 @@ then
   echo "dirs: ok"
 else
   echo "dirs: FAILED"; exit 1
-fi
-
-if [ -f scripts/db-dumps.sh ]; then
-  if PVE 'pct exec 101 -- sh -c "cat > /docker/scripts/db-dumps.sh.tmp && chmod 755 /docker/scripts/db-dumps.sh.tmp && mv /docker/scripts/db-dumps.sh.tmp /docker/scripts/db-dumps.sh"' < scripts/db-dumps.sh; then
-    echo "db-dumps.sh: updated"
-  else
-    echo "db-dumps.sh: WARNING could not update /docker/scripts/db-dumps.sh on CT 101"
-    echo "- Copy scripts/db-dumps.sh to CT 101 /docker/scripts/db-dumps.sh" >> /tmp/pl-actions
-  fi
 fi
 
 echo "== 2+3. DNS, Komodo stack, deploy"
@@ -300,4 +293,14 @@ then
 else
   echo "superuser: FAILED"
   exit 1
+fi
+
+echo "== 6. Nightly DB dumps"
+if [ -f scripts/db-dumps.sh ]; then
+  if PVE 'pct exec 101 -- sh -c "cat > /docker/scripts/db-dumps.sh.tmp && chmod 755 /docker/scripts/db-dumps.sh.tmp && mv /docker/scripts/db-dumps.sh.tmp /docker/scripts/db-dumps.sh"' < scripts/db-dumps.sh; then
+    echo "db-dumps.sh: updated"
+  else
+    echo "db-dumps.sh: WARNING could not update /docker/scripts/db-dumps.sh on CT 101"
+    echo "- Copy scripts/db-dumps.sh to CT 101 /docker/scripts/db-dumps.sh" >> /tmp/pl-actions
+  fi
 fi
