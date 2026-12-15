@@ -92,6 +92,22 @@
         "chrome": "chrome",
         "meilisearch": "meilisearch"
       }
+    },
+    "paperless": {
+      "docs": "https://docs.paperless-ngx.com/setup/#docker",
+      "app": {
+        "service": "webserver",
+        "image": "ghcr.io/paperless-ngx/paperless-ngx"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/v{version}/docker/compose/docker-compose.postgres-tika.yml"
+      ],
+      "companions": {
+        "broker": "broker",
+        "db": "db",
+        "gotenberg": "gotenberg",
+        "tika": "tika"
+      }
     }
   },
   "sequential": {
@@ -345,6 +361,18 @@
     },
     "getmeili/meilisearch": {
       "link": "https://docs.karakeep.app/administration/meilisearch-upgrade"
+    },
+    "ghcr.io/paperless-ngx/paperless-ngx": {
+      "github": "paperless-ngx/paperless-ngx"
+    },
+    "valkey/valkey": {
+      "github": "valkey-io/valkey"
+    },
+    "gotenberg/gotenberg": {
+      "github": "gotenberg/gotenberg"
+    },
+    "apache/tika": {
+      "link": "https://tika.apache.org/download.html"
     }
   }
 }
