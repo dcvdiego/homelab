@@ -59,7 +59,10 @@
         "pragent/pr-agent",
         "/^(docker\\.io/(library/)?)?(postgres|redis|mariadb|couchdb|influxdb|memcached|rabbitmq)$/",
         "zulip/zulip-postgresql",
-        "getmeili/meilisearch"
+        "getmeili/meilisearch",
+        "valkey/valkey",
+        "gotenberg/gotenberg",
+        "apache/tika"
       ],
       "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
       "groupName": "weekly batch (non-critical images)",
@@ -95,7 +98,8 @@
         "ghcr.io/windmill-labs/windmill",
         "ghcr.io/windmill-labs/windmill-extra",
         "ghcr.io/rustic-rs/rustic",
-        "ghcr.io/karakeep-app/karakeep"
+        "ghcr.io/karakeep-app/karakeep",
+        "ghcr.io/paperless-ngx/paperless-ngx"
       ],
       "addLabels": ["review"]
     },
@@ -112,8 +116,8 @@
     },
     {
       "description": "Companions that follow the app's own compose file: only same-tag rebuilds (digest) from Renovate; tag changes come from scripts/upstream-compose.py --fix on the app's update PR.",
-      "matchFileNames": ["docker-compose/security/docker-compose.yml", "docker-compose/zulip/docker-compose.yml", "docker-compose/windmill/docker-compose.yml", "docker-compose/karakeep/docker-compose.yml"],
-      "matchPackageNames": ["/^(docker\\.io/(library/)?)?(postgres|redis|memcached|rabbitmq)$/", "zulip/zulip-postgresql", "getmeili/meilisearch"],
+      "matchFileNames": ["docker-compose/security/docker-compose.yml", "docker-compose/zulip/docker-compose.yml", "docker-compose/windmill/docker-compose.yml", "docker-compose/karakeep/docker-compose.yml", "docker-compose/paperless/docker-compose.yml"],
+      "matchPackageNames": ["/^(docker\\.io/(library/)?)?(postgres|redis|memcached|rabbitmq)$/", "zulip/zulip-postgresql", "getmeili/meilisearch", "valkey/valkey", "gotenberg/gotenberg", "apache/tika"],
       "matchUpdateTypes": ["major", "minor", "patch"],
       "enabled": false
     },
@@ -208,6 +212,11 @@
       "addLabels": ["review"],
       "sourceUrl": "https://github.com/karakeep-app/karakeep",
       "prBodyNotes": ["**Karakeep**: read the release notes for config changes; `/data` (SQLite + assets) is backed up by the Komodo pre-deploy. Chrome and Meilisearch follow the release's docker/docker-compose.yml (CI syncs them); a Meilisearch version change needs the one-time index upgrade (https://docs.karakeep.app/administration/meilisearch-upgrade)."]
+    },
+    {
+      "matchPackageNames": ["ghcr.io/paperless-ngx/paperless-ngx"],
+      "sourceUrl": "https://github.com/paperless-ngx/paperless-ngx",
+      "prBodyNotes": ["**Paperless-ngx**: read the release notes for breaking changes and removed env vars; Postgres is backed up by the Komodo pre-deploy (`pg_dumpall`). Valkey, Postgres, Gotenberg and Tika follow the release's `docker/compose/docker-compose.postgres-tika.yml` (CI syncs them). Docs: https://docs.paperless-ngx.com/administration/"]
     },
     {
       "matchPackageNames": ["ghcr.io/rustic-rs/rustic"],

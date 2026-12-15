@@ -164,6 +164,8 @@ case "$STACK" in
   open-webui)
     stop open-webui
     files open-webui /docker/open-webui 'cache' ;;
+  paperless)
+    pg paperless-db ;;
   *)
     # Pre Deploy is only set on the stacks above; an unknown name means this list wasn't updated
     log "FAIL: no backup defined for this stack; add it to the case list in this script"
