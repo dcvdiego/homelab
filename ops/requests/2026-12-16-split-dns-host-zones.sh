@@ -26,9 +26,14 @@ SERVERS = [("docker-tower", "192.168.1.248", os.environ["TECHNITIUM_TOWER_TOKEN"
 
 
 def api(ip, tok, path, **q):
+    # The token is in the URL: errors are re-raised with the endpoint and error type only, so no
+    # exception text that could carry the URL ever reaches the (agent-readable) log.
     q["token"] = tok
-    with urllib.request.urlopen(f"http://{ip}:5380/api/{path}?{urllib.parse.urlencode(q)}", timeout=30) as r:
-        d = json.load(r)
+    try:
+        with urllib.request.urlopen(f"http://{ip}:5380/api/{path}?{urllib.parse.urlencode(q)}", timeout=30) as r:
+            d = json.load(r)
+    except Exception as e:
+        raise RuntimeError(f"{path}: {type(e).__name__} {getattr(e, 'code', '')}".rstrip()) from None
     if d.get("status") != "ok":
         raise RuntimeError(f"{path}: {d.get('status')} {d.get('errorMessage', '')}")
     return d["response"]
@@ -116,8 +121,18 @@ for label, ip, tok in SERVERS:
                     continue
             else:
                 api(ip, tok, "zones/create", zone=name, type="Primary")
-                for a_ip in ips:
-                    api(ip, tok, "zones/records/add", zone=name, domain=name, type="A", ipAddress=a_ip, ttl=3600)
+                try:
+                    for a_ip in ips:
+                        api(ip, tok, "zones/records/add", zone=name, domain=name, type="A", ipAddress=a_ip, ttl=3600)
+                except Exception:
+                    # An empty zone would answer NODATA for A too, hiding the Forwarder record: undo it
+                    try:
+                        api(ip, tok, "zones/delete", zone=name)
+                        print(f"  {short(name)}: record add failed; empty zone removed again")
+                    except Exception as e2:
+                        print(f"  {short(name)}: record add failed AND the empty zone couldn't be removed ({e2});"
+                              " delete it by hand or the name won't resolve")
+                    raise
         except Exception as e:
             print(f"  {short(name)}: FAILED: {e}")
             bad += 1
