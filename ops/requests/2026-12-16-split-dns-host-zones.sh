@@ -50,26 +50,35 @@ if len(fwd) != 1:
     raise SystemExit(f"  expected one Forwarder zone, found {len(fwd)}")
 D = fwd[0]
 recs = api("zones/records/get", domain=D, zone=D, listZone="true")["records"]
-hosts = sorted((r["name"], r["rData"]["ipAddress"]) for r in recs
-               if r["type"] == "A" and r["name"] != D and r["rData"]["ipAddress"].startswith("192.168."))
+hosts = {}  # name -> all its local IPs (a name with several A records keeps all of them)
+for r in recs:
+    if r["type"] == "A" and r["name"] != D and r["rData"]["ipAddress"].startswith("192.168."):
+        hosts.setdefault(r["name"], []).append(r["rData"]["ipAddress"])
 short = lambda n: n[: -len(D) - 1]
 bad = 0
-for name, ip in hosts:
+for name, ips in sorted(hosts.items()):
+    ips = sorted(set(ips))
     t = zones.get(name)
     if t and t != "Primary":
         print(f"  {short(name)}: a {t} zone already exists; left alone"); bad += 1; continue
     if not t:
         api("zones/create", zone=name, type="Primary")
-    have = [r["rData"]["ipAddress"] for r in api("zones/records/get", domain=name, zone=name)["records"]
-            if r["type"] == "A"]
-    if have != [ip]:
-        api("zones/records/add", zone=name, domain=name, type="A", ipAddress=ip, ttl=3600, overwrite="true")
+    have = sorted(r["rData"]["ipAddress"] for r in api("zones/records/get", domain=name, zone=name)["records"]
+                  if r["type"] == "A")
+    if have != ips:
+        # first one replaces whatever is there, the rest are added next to it
+        for i, ip in enumerate(ips):
+            api("zones/records/add", zone=name, domain=name, type="A", ipAddress=ip, ttl=3600,
+                overwrite="true" if i == 0 else "false")
     a, aaaa, https = answers(name, 1), answers(name, 28), answers(name, 65)
-    ok = a == 1 and aaaa == 0 and https == 0
+    ok = a == len(ips) and aaaa == 0 and https == 0
     bad += not ok
-    what = "created" if not t else ("A fixed" if have != [ip] else "unchanged")
-    print(f"  {short(name)}: {what}; answers A={a} AAAA={aaaa} HTTPS={https}: {'ok' if ok else 'LEAKS'}")
-print(f"  public names still resolve: {'ok' if answers('www.' + D, 1) else 'FAILED'}")
+    what = "created" if not t else ("A fixed" if have != ips else "unchanged")
+    print(f"  {short(name)}: {what}; answers A={a}/{len(ips)} AAAA={aaaa} HTTPS={https}: {'ok' if ok else 'LEAKS'}")
+# The rest of the domain must still be forwarded: its NS records always exist publicly
+fwd_ok = answers(D, 2) > 0
+bad += not fwd_ok
+print(f"  rest of the domain still forwarded (NS lookup): {'ok' if fwd_ok else 'FAILED'}")
 sys.exit(1 if bad else 0)
 PY
 rc=0
