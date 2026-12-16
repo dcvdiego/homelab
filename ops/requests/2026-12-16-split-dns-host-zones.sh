@@ -11,7 +11,9 @@
 #
 # Names: every A record pointing at 192.168.1.x in either instance's Forwarder zone. The union, so a
 # name one instance is missing (they're kept by hand and can drift) still gets its zone there; printed
-# without the domain. The Forwarder-zone records stay; the more specific zone wins over them.
+# without the domain. Never guessed: a name with different IPs on the two instances, or an existing
+# per-host zone that disagrees with the Forwarder record, is reported as CONFLICT and left alone. The
+# Forwarder-zone records stay; the more specific zone wins over them.
 #
 # Undo: Technitium -> Zones -> delete the per-host zones (<name>.$DOMAIN); the Forwarder-zone A
 # records then answer again as before.
@@ -51,7 +53,7 @@ def answers(ip, name, qtype):
     return None
 
 
-state, hosts, domain, bad = {}, {}, None, 0
+state, seen, domain, bad = {}, {}, None, 0
 for label, ip, tok in SERVERS:
     try:
         zones = {z["name"]: z["type"] for z in api(ip, tok, "zones/list")["zones"]}
@@ -69,7 +71,7 @@ for label, ip, tok in SERVERS:
     state[label] = zones
     for r in recs:
         if r["type"] == "A" and r["name"] != domain and r["rData"]["ipAddress"].startswith("192.168."):
-            hosts.setdefault(r["name"], set()).add(r["rData"]["ipAddress"])
+            seen.setdefault(r["name"], {}).setdefault(label, set()).add(r["rData"]["ipAddress"])
 if domain is None:
     sys.exit(1)
 
@@ -78,28 +80,44 @@ def short(n):
     return n[: -len(domain) - 1]
 
 
+# A name on only one instance takes that instance's IPs on both. A name whose IPs differ between the
+# instances is reported and left alone: which one is right is the owner's call.
+hosts = {}
+for name, per in sorted(seen.items()):
+    sets = {frozenset(v) for v in per.values()}
+    if len(sets) > 1:
+        print(f"CONFLICT {short(name)}: the instances point it at different IPs "
+              f"({'; '.join(f'{k}: {sorted(v)}' for k, v in sorted(per.items()))}); left alone")
+        bad += 1
+        continue
+    hosts[name] = sorted(next(iter(sets)))
+
 for label, ip, tok in SERVERS:
     if label not in state:
         continue
     zones = state[label]
     print(f"== {label} ({ip})")
-    for name, ipset in sorted(hosts.items()):
-        ips = sorted(ipset)
+    for name, ips in hosts.items():
         t = zones.get(name)
         try:
             if t and t != "Primary":
                 print(f"  {short(name)}: a {t} zone already exists; left alone")
                 bad += 1
                 continue
-            if not t:
+            if t:
+                # An existing per-host zone is the source of truth now: never overwritten from the
+                # (possibly stale) Forwarder-zone record, only reported if they differ.
+                have = sorted(r["rData"]["ipAddress"] for r in
+                              api(ip, tok, "zones/records/get", domain=name, zone=name)["records"] if r["type"] == "A")
+                if have != ips:
+                    print(f"  CONFLICT {short(name)}: its own zone says {have}, the Forwarder record {ips};"
+                          " left alone (fix the stale one by hand)")
+                    bad += 1
+                    continue
+            else:
                 api(ip, tok, "zones/create", zone=name, type="Primary")
-            have = sorted(r["rData"]["ipAddress"] for r in
-                          api(ip, tok, "zones/records/get", domain=name, zone=name)["records"] if r["type"] == "A")
-            if have != ips:
-                # first one replaces whatever is there, the rest are added next to it
-                for i, a_ip in enumerate(ips):
-                    api(ip, tok, "zones/records/add", zone=name, domain=name, type="A", ipAddress=a_ip,
-                        ttl=3600, overwrite="true" if i == 0 else "false")
+                for a_ip in ips:
+                    api(ip, tok, "zones/records/add", zone=name, domain=name, type="A", ipAddress=a_ip, ttl=3600)
         except Exception as e:
             print(f"  {short(name)}: FAILED: {e}")
             bad += 1
@@ -107,7 +125,7 @@ for label, ip, tok in SERVERS:
         a, aaaa, https = (answers(ip, name, qt) for qt in (1, 28, 65))
         ok = a == len(ips) and aaaa == 0 and https == 0
         bad += not ok
-        what = "created" if not t else ("A fixed" if have != ips else "unchanged")
+        what = "unchanged" if t else "created"
         verdict = "ok" if ok else ("NO ANSWER" if None in (a, aaaa, https) else "LEAKS")
         print(f"  {short(name)}: {what}; answers A={a}/{len(ips)} AAAA={aaaa} HTTPS={https}: {verdict}")
     # The rest of the domain must still be forwarded: its NS records always exist publicly
