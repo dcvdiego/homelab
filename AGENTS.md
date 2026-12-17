@@ -186,8 +186,8 @@ recommendations: [docs/networking.md → DNS](docs/networking.md#failure-modes-a
 
 ### Uptime Kuma (monitoring stack, docker-prod)
 No host port: reach it at `https://status.$DOMAIN`, which is behind Cloudflare Access
-publicly but resolves to Traefik (`192.168.1.224`) via Technitium split DNS on LAN/tailnet (A record
-only, so force IPv4). Provision monitors with `scripts/uptime-kuma-monitors.py` **in the private repo**
+publicly but resolves to Traefik (`192.168.1.224`) via Technitium split DNS on LAN/tailnet (its own
+Primary zone, A only: docs/networking.md › Split-DNS names). Provision monitors with `scripts/uptime-kuma-monitors.py` **in the private repo**
 (`~/homelab-private`, docs/forgejo-split.md: it lists every monitored app). It is idempotent
 (creates missing monitors, updates changed HTTP URLs, deletes `RETIRED` ones) and needs `KUMA_USER`, `KUMA_PWD`,
 `KUMA_PUSH_DB_DUMPS`, `KUMA_NTFY_TOKEN` from `.env` and `DOMAIN` from `site.env`. Push tokens for checks that run
