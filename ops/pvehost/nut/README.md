@@ -15,8 +15,8 @@ has no client ACL and Debian's upsd has no libwrap. `nut-guard.service` loads `n
 nftables table (`inet nut_guard`) that lets only pvehost itself and docker-prod (192.168.1.224:
 nut-exporter and Home Assistant) reach port 3493 and drops everyone else. It has drop rules only (no accept),
 so it can only narrow access, never open 3493 past another firewall; it touches nothing but that
-port, never runs `flush ruleset` (`nftables.service` and its `/etc/nftables.conf` stay disabled), and
-starts before upsd at boot. Installed by `ops/requests/2026-12-17-nut-guard.sh`. A new remote client
+port, never runs `flush ruleset` (`nftables.service` and its `/etc/nftables.conf` stay disabled), starts
+before upsd at boot, and fails closed (no ExecStop: stopping the unit leaves the table in place). Installed by `ops/requests/2026-12-17-nut-guard.sh`. A new remote client
 needs its address added there. `nft list table inet nut_guard` shows the drop counter.
 Logins: `upsmon` (primary, could set forced shutdown) and `homeassistant` (secondary, read-only) have
 random 24-character passwords.

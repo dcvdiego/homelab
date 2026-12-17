@@ -11,8 +11,9 @@
 #    from docker-prod the same direct TCP test must still connect. Only if that one fails (the guard
 #    blocked docker-prod) is the table removed again. The Prometheus job is then reported, not acted on.
 #
-# Undo: ssh pve-root 'systemctl disable --now nut-guard; rm /etc/systemd/system/nut-guard.service
-#   /etc/nut/nut-guard.nft; systemctl daemon-reload' (stop removes the table).
+# Undo: ssh pve-root 'systemctl disable nut-guard; nft delete table inet nut_guard;
+#   rm /etc/systemd/system/nut-guard.service /etc/nut/nut-guard.nft; systemctl daemon-reload'
+#   (the unit has no ExecStop on purpose: stopping it doesn't reopen upsd).
 set -u
 PVE() { ssh -F "$OPS_SSH_CONFIG" pve "$@"; }
 PROM=http://192.168.1.224:9090
@@ -56,7 +57,7 @@ fi
 echo "from docker-tower (192.168.1.248): blocked"
 if ! from_prod; then
   echo "from docker-prod (192.168.1.224): BLOCKED by the guard: removing it again"
-  PVE 'systemctl disable --now nut-guard.service' >/dev/null 2>&1 || true
+  PVE 'systemctl disable nut-guard.service; /usr/sbin/nft delete table inet nut_guard' >/dev/null 2>&1 || true
   exit 1
 fi
 echo "from docker-prod (192.168.1.224): connects"
