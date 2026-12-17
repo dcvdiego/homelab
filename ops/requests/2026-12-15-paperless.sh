@@ -273,8 +273,9 @@ echo "== 5. Initial superuser"
 if PVE 'pct exec 101 -- sh -s' <<'SH'
 set -eu
 umask 077
+# `manage.py shell` prints "N objects imported automatically" first: only the last line is the answer
 exists=$(docker exec paperless-webserver python3 manage.py shell -c \
-  "from django.contrib.auth import get_user_model; print(get_user_model().objects.filter(is_superuser=True).exists())")
+  "from django.contrib.auth import get_user_model; print(get_user_model().objects.filter(is_superuser=True).exists())" | tail -n 1)
 if [ "$exists" = "True" ]; then
   echo "superuser: already exists (skipped)"
   exit 0
