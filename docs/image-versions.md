@@ -14,7 +14,29 @@ written down here once per image, and from then on they're enforced by config in
 | `scripts/release-notes.py` | Quotes each project's **official** upgrade notes for every release between what runs and the update (breaking changes, upgrade steps, deprecations, removals), as comments on the Renovate dashboard issue and on each PR that changes a version (workflow `release-notes`). Where to read them per image: `"release_notes"` in `scripts/image-policy.json`. Quotes, not summaries: the vetting is still a person's (or an agent's) job, against this repo's config. |
 | Komodo pre-deploy | Critical stacks back up their data before every deploy, and the deploy stops if the backup fails ([docs/backups.md](backups.md#pre-deploy-backups)). |
 
-Adding or changing an image: follow **AGENTS.md → Adding or updating a stack**.
+## Adding or updating a stack
+
+Every image runs the version **its own project's docs** say to run, pinned, and updated through Renovate PRs. CI (`scripts/check-images.py`) fails a PR that breaks any of this, so do it before opening the PR:
+
+1. **Read the project's install and upgrade docs** (not a blog post, not memory). Note: the image the docs name (registry and repo), its tag scheme, whether it ships its own compose file with companion images (database, cache), and its upgrade rules: can versions be skipped, backups, migrations, downgrades.
+2. **Companions from the project's compose**: if the project publishes a compose file per release (like Immich, authentik, Zulip), copy its companion images verbatim from the compose **for the version you pin** and add the stack under `upstream_compose` in `scripts/image-policy.json`.
+3. **Pin every image as `repo:<exact version>@sha256:<digest>`**: the version the docs recommend (or the one you deploy), never `latest`/`stable`/`main` or a bare major (`:2`), and no `${VARS}` in `image:` (Renovate can't read them). Companions keep the upstream tag (`postgres:16-alpine@sha256:…`). Get the digest without pulling:
+   ```bash
+   python3 -c "import sys; sys.path.insert(0,'scripts'); from imagelib import digest_of; print(digest_of('<repo>', '<tag>'))"
+   ```
+4. **Add a row to the table below** for each new image: stacks, kind (`review` / `batch` / `sequential` / `companion` / `db`), what the docs say, and the link you read.
+5. **Classify it in `renovate.json`**: add it to the weekly-batch or the review rule; add a `versioning` rule if its tags aren't plain semver (linuxserver `-lsN`, hotio `release-…`); add `prBodyNotes` with the upgrade rules and docs link if it's `review`; and add it under `sequential` in `scripts/image-policy.json` if the docs forbid skipping releases.
+   **Release notes source:** add the image under `"release_notes"` in `scripts/image-policy.json` (kinds in `scripts/release-notes.py`). Prefer the project's own upgrade or breaking-changes page over a generic changelog. Check it with `python3 scripts/release-notes.py --base origin/main` after bumping the tag locally.
+6. **Back up before deploys** if it holds data that matters: add the stack to `scripts/pre-deploy-backup.sh` and to the ops request that sets Komodo's pre-deploy command ([docs/backups.md](backups.md#pre-deploy-backups)).
+7. Run `python3 scripts/check-images.py` and `python3 scripts/upstream-compose.py` locally; both must pass.
+
+### Updating an image by hand
+
+Same rules: read the release notes of every version in between, follow the docs' upgrade path (never skip a release line where the docs say so), keep companions matching the upstream compose for the new version, and update the row below if the rule changed.
+
+### Reviewing (vetting) a Renovate PR or dashboard entry
+
+The `release-notes` workflow comments the official upgrade notes of every release in between (also on the dashboard issue, before a PR exists); the PR body has the image's rule; PR-Agent summarises. Check each quoted change **against this repo**: the compose file, its env names in `example.env`, Traefik labels (ports), volumes, and the docs row. Say per update: safe / needs a change in the same PR (and make it) / needs a manual step (write it down) / wait. Merging deploys it (after deployment approval); the pre-deploy backup runs first for critical stacks.
 
 ## Rules
 
