@@ -9,11 +9,14 @@
 # already worked this way. docker-tower was done by hand on 2026-12-16 (pve-root, same approach); this
 # repeats it (no changes expected there) and does docker-prod, the tailnet's resolver.
 #
-# Names: every A record pointing at 192.168.1.x in either instance's Forwarder zone. The union, so a
-# name one instance is missing (they're kept by hand and can drift) still gets its zone there; printed
-# without the domain. Never guessed: a name with different IPs on the two instances, or an existing
-# per-host zone that disagrees with the Forwarder record, is reported as CONFLICT and left alone. The
-# Forwarder-zone records stay; the more specific zone wins over them.
+# Names: every A record pointing at 192.168.1.x in the instances' Forwarder zones; printed without the
+# domain. A name only one instance has (they're kept by hand and can drift) is copied to the other only
+# if it's in COPY below: making a name local on the tailnet takes Cloudflare Access out of its path,
+# so that's a reviewed choice, not a side effect. paperless is the one such name today: docs/paperless.md
+# wants it local on both, and its request never reached docker-prod (stale token). Any other one-sided
+# name is reported as ONLY ON and left alone. Never guessed either: a name with different IPs on the
+# two instances, or an existing per-host zone that disagrees with the Forwarder record, is reported as
+# CONFLICT and left alone. The Forwarder-zone records stay; the more specific zone wins over them.
 #
 # Undo: Technitium -> Zones -> delete the per-host zones (<name>.$DOMAIN); the Forwarder-zone A
 # records then answer again as before.
@@ -23,6 +26,8 @@ import json, os, random, socket, struct, sys, urllib.parse, urllib.request
 
 SERVERS = [("docker-tower", "192.168.1.248", os.environ["TECHNITIUM_TOWER_TOKEN"]),
            ("docker-prod", "192.168.1.224", os.environ["TECHNITIUM_PROD_TOKEN"])]
+# Names (without the domain) that may be copied to an instance that lacks them; see the header
+COPY = {"paperless"}
 
 
 def api(ip, tok, path, **q):
@@ -85,10 +90,15 @@ def short(n):
     return n[: -len(domain) - 1]
 
 
-# A name on only one instance takes that instance's IPs on both. A name whose IPs differ between the
-# instances is reported and left alone: which one is right is the owner's call.
+# A name on only one instance is copied to the other only if it's in COPY. A name whose IPs differ
+# between the instances is reported and left alone: which one is right is the owner's call.
 hosts = {}
 for name, per in sorted(seen.items()):
+    if len(per) < len(state) and short(name) not in COPY:
+        print(f"ONLY ON {', '.join(sorted(per))}: {short(name)}; not copied (add it to COPY if it should be"
+              " local on every instance), left alone")
+        bad += 1
+        continue
     sets = {frozenset(v) for v in per.values()}
     if len(sets) > 1:
         print(f"CONFLICT {short(name)}: the instances point it at different IPs "
