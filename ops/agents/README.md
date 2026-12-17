@@ -30,7 +30,8 @@ alert. In that case the journal shows `curl: (22)` errors with good `dig` answer
 `mcp-grafana` gives the agent CLIs read-only Grafana: PromQL and LogQL queries, dashboards, and the state
 of every alert rule. It runs on demand over stdio (`docker run -i --rm`), nothing stays up.
 
-One-time setup (owner, because it needs a Grafana admin):
+One-time setup (owner, because it needs a Grafana admin). It also reads `DOMAIN` from `~/homelab/site.env`,
+already on the box for the push checks above.
 
 1. Grafana → Administration → Users and access → Service accounts → **Add service account**
    `mcp-agents`, role **Viewer** → **Add service account token** (name `agents-box`).
