@@ -290,6 +290,35 @@ groups:
               conditions:
                 - evaluator: {type: lt, params: [1]}
 
+      # Frigate itself down or its metrics gone: every camera series disappears, which the rule above
+      # sees as "no data" (OK). Uptime Kuma pages on the web UI; this covers the metrics feed too.
+      - uid: frigate-metrics-missing
+        title: "Frigate camera metrics missing"
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "No camera metrics from Frigate for 10 min: camera alerts are blind"
+          description: >-
+            Frigate is down or Prometheus can't scrape it (job frigate, frigate:5000/api/metrics). Check: docker ps / docker logs frigate on docker-prod, and Prometheus -> Targets.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'absent(frigate_camera_fps)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
   # Log signals: log:* series from Loki's ruler (counts over the last 15 min).
   - orgId: 1
     name: logs

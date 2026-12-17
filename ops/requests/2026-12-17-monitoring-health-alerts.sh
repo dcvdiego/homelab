@@ -8,7 +8,7 @@
 # 1. Loki ready; its ruler has the 10 rules of config/loki-rules/fake/homelab.yml.
 # 2. Prometheus receives log:lines:count15m for pvehost's journal and docker-prod's containers
 #    (stops here if not: Grafana untouched).
-# 3. Restart grafana, healthy, no provisioning errors; the 18 health rules exist (read-only copy of
+# 3. Restart grafana, healthy, no provisioning errors; the 19 health rules exist (read-only copy of
 #    grafana.db) and after two evaluations their states are listed. Firing ones are reported, not a
 #    failure: on 2026-12-17 four were expected (two failed systemd units, two cameras without frames).
 #
@@ -67,11 +67,11 @@ case $src in /*) ;; ?*) src=$(pvesm path "$src") ;; *) echo "CT 101 has no /dock
 t=$(mktemp)
 trap 'rm -f "$t"' EXIT
 sqlite3 "file:$src/grafana-monitoring/grafana/grafana.db?mode=ro" ".backup $t"
-U="'disk-smart-failing','disk-bad-sectors','nvme-health-warning','ssd-wear-high','disk-hot','nvme-hot','smart-data-stale','zfs-pool-unhealthy','systemd-unit-failed','frigate-camera-down','ssh-auth-failures','kernel-hardware-errors','kernel-crashes','zfs-events','pve-task-errors','journal-error-spike','container-error-spike','logs-silent'"
+U="'disk-smart-failing','disk-bad-sectors','nvme-health-warning','ssd-wear-high','disk-hot','nvme-hot','smart-data-stale','zfs-pool-unhealthy','systemd-unit-failed','frigate-camera-down','frigate-metrics-missing','ssh-auth-failures','kernel-hardware-errors','kernel-crashes','zfs-events','pve-task-errors','journal-error-spike','container-error-spike','logs-silent'"
 echo "rules: $(sqlite3 "$t" "select count(*) from alert_rule where uid in ($U)")"
 sqlite3 "$t" "select 'state: ' || r.uid || ' ' || coalesce(i.current_state,'(not evaluated yet)') from alert_rule r left join alert_instance i on i.rule_uid = r.uid where r.uid in ($U) order by i.current_state, r.uid"
 SH
 ) || { echo "grafana.db: could not read"; exit 1; }
 printf '%s\n' "$out" | sort -u
-printf '%s\n' "$out" | grep -qx 'rules: 18' || { echo "expected 18 health rules"; exit 1; }
+printf '%s\n' "$out" | grep -qx 'rules: 19' || { echo "expected 19 health rules"; exit 1; }
 echo "done (any 'Alerting' above is a real finding, see the PR)"
