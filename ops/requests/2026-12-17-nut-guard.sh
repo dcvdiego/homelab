@@ -5,9 +5,11 @@
 #
 # 1. Install ops/pvehost/nut/nut-guard.nft + nut-guard.service (own nft table inet nut_guard, port 3493
 #    only, loaded before upsd at boot), check the syntax, enable and start it.
+#    Before that, docker-prod must be able to connect to 3493 (direct TCP test from CT 101); if it can't,
+#    nothing is installed (the guard can't be checked against a baseline that is already broken).
 # 2. Check from both sides: from this runner (docker-tower, 192.168.1.248) port 3493 must now time out;
-#    from docker-prod it must still work (Prometheus job "nut" up after a fresh scrape).
-#    If docker-prod lost access, the table is removed again and the request fails.
+#    from docker-prod the same direct TCP test must still connect. Only if that one fails (the guard
+#    blocked docker-prod) is the table removed again. The Prometheus job is then reported, not acted on.
 #
 # Undo: ssh pve-root 'systemctl disable --now nut-guard; rm /etc/systemd/system/nut-guard.service
 #   /etc/nut/nut-guard.nft; systemctl daemon-reload' (stop removes the table).
@@ -19,6 +21,14 @@ nut_health() {
   curl -fsS "$PROM/api/v1/targets?state=active" \
     | jq -r '[.data.activeTargets[] | select(.labels.job == "nut") | .health] | first // "none"'
 }
+
+from_prod() {
+  PVE 'pct exec 101 -- timeout 5 bash -c "exec 3<>/dev/tcp/192.168.1.148/3493"' >/dev/null 2>&1
+}
+
+echo "== 0. baseline"
+from_prod || { echo "docker-prod can't reach 192.168.1.148:3493 even without the guard: nothing installed"; exit 1; }
+echo "from docker-prod: connects"
 
 echo "== 1. install"
 if ! PVE 'set -e; umask 022; cat > /etc/nut/nut-guard.nft.new' < ops/pvehost/nut/nut-guard.nft; then
@@ -44,13 +54,13 @@ if timeout 5 bash -c 'exec 3<>/dev/tcp/192.168.1.148/3493' 2>/dev/null; then
   echo "from docker-tower: port 3493 still OPEN: guard not effective"; exit 1
 fi
 echo "from docker-tower (192.168.1.248): blocked"
-sleep 35   # two scrapes (15 s) after the guard: health is the last scrape's
-state=$(nut_health) || state=none
-if [ "$state" != up ]; then
-  echo "from docker-prod: Prometheus job nut is '$state' after the guard: removing the guard again"
+if ! from_prod; then
+  echo "from docker-prod (192.168.1.224): BLOCKED by the guard: removing it again"
   PVE 'systemctl disable --now nut-guard.service' >/dev/null 2>&1 || true
   exit 1
 fi
-echo "from docker-prod (192.168.1.224): nut-exporter scrape ok"
+echo "from docker-prod (192.168.1.224): connects"
+sleep 35   # two scrapes (15 s) after the guard: health is the last scrape's
+echo "prometheus job nut: $(nut_health || echo unknown) (reported only)"
 PVE '/usr/sbin/nft list chain inet nut_guard input' | grep -o 'counter packets [0-9]* bytes [0-9]*' | sed 's/^/dropped so far: /'
 echo "done"
