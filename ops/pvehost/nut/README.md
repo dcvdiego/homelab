@@ -10,14 +10,15 @@ The APC Smart-UPS C 1000 is on pvehost's USB (`051d:0003`). NUT runs there as a 
   integration). Their passwords are only in `/etc/nut/upsd.users` on pvehost (backed up daily by
   `pve-config-export`), never in git: `upsd.users.example` has placeholders.
 
-**Exposure (accepted trade-off).** upsd on 192.168.1.148:3493 is reachable from the whole LAN, and NUT 2.8
-has no client ACL in `upsd.conf`. Anyone on the LAN can read UPS telemetry (status, charge, runtime),
-which is what lets nut-exporter run without a credential. Logging in is needed for anything more:
-`upsmon` (primary, which could set forced shutdown) and `homeassistant` (secondary, read-only) have
-random 24-character passwords. The only remote client is docker-prod (192.168.1.224: nut-exporter and
-Home Assistant). To narrow it, allow TCP 3493 on pvehost only from 192.168.1.224, e.g. in the Proxmox
-host firewall. That firewall isn't in use on pvehost yet, and turning it on brings the datacenter's
-default inbound DROP, so do that as its own change.
+**Who can reach upsd.** upsd listens on 192.168.1.148:3493 and serves UPS values without a login; NUT 2.8
+has no client ACL and Debian's upsd has no libwrap. `nut-guard.service` loads `nut-guard.nft`: its own
+nftables table (`inet nut_guard`) that lets only pvehost itself and docker-prod (192.168.1.224:
+nut-exporter and Home Assistant) reach port 3493 and drops everyone else. It touches nothing but that
+port, never runs `flush ruleset` (`nftables.service` and its `/etc/nftables.conf` stay disabled), and
+starts before upsd at boot. Installed by `ops/requests/2026-12-17-nut-guard.sh`. A new remote client
+needs its address added there. `nft list table inet nut_guard` shows the drop counter.
+Logins: `upsmon` (primary, could set forced shutdown) and `homeassistant` (secondary, read-only) have
+random 24-character passwords.
 
 **Low battery** is NUT's, not the UPS's: `ignorelb` with `battery.charge.low = 35` and
 `battery.runtime.low = 420` (7 min). The UPS's own threshold leaves too little time for Proxmox to stop

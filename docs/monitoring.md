@@ -50,7 +50,8 @@ kills in the 30 days before went unnoticed.
 
 APC Smart-UPS C 1000 on pvehost's USB, run by NUT on pvehost ([ops/pvehost/nut/](../ops/pvehost/nut/README.md)).
 NUT decides "battery low" (35 % or 7 min left) and shuts pvehost down then. Three things read it:
-- **Prometheus**, through `nut-exporter` (no login: upsd serves values anonymously). Over USB this UPS
+- **Prometheus**, through `nut-exporter` (no login: upsd serves values anonymously, and only to pvehost and
+  docker-prod: `nut-guard`, see the NUT README). Over USB this UPS
   reports status, charge, runtime and battery voltage, not input voltage or load.
 - **Home Assistant**, through its NUT integration as user `homeassistant` (password only in
   `/etc/nut/upsd.users` on pvehost).

@@ -1,0 +1,16 @@
+# /etc/systemd/system/nut-guard.service on pvehost: loads /etc/nut/nut-guard.nft (only table
+# inet nut_guard) before upsd starts, so upsd is never reachable from the whole LAN, also at boot.
+# Stop removes the table again (upsd then open to the LAN, as before 2026-12-17).
+[Unit]
+Description=Restrict NUT upsd (TCP 3493) to localhost and docker-prod
+Before=nut-server.service
+After=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nut/nut-guard.nft
+ExecStop=/usr/sbin/nft delete table inet nut_guard
+
+[Install]
+WantedBy=multi-user.target
