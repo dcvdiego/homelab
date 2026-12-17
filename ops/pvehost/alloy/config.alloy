@@ -32,7 +32,10 @@ loki.relabel "journal" {
 }
 
 loki.source.journal "pvehost" {
-  // On the first start, read back 12 h rather than the whole journal
+  // A restart resumes from the cursor saved in /var/lib/alloy/data (no lines sent twice). Only with no
+  // cursor (the first start) or one older than this does it start at now - 12 h instead: never the
+  // whole 3.6 GB journal, and after a long outage a gap rather than a flood.
+  // Ref: seekToStart in internal/component/loki/source/journal/internal/sdjournal/sdjournal.go (v1.22.0)
   max_age       = "12h"
   relabel_rules = loki.relabel.journal.rules
   labels        = {host = "pvehost", job = "systemd-journal"}
