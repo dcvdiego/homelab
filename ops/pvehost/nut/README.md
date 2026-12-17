@@ -13,7 +13,8 @@ The APC Smart-UPS C 1000 is on pvehost's USB (`051d:0003`). NUT runs there as a 
 **Who can reach upsd.** upsd listens on 192.168.1.148:3493 and serves UPS values without a login; NUT 2.8
 has no client ACL and Debian's upsd has no libwrap. `nut-guard.service` loads `nut-guard.nft`: its own
 nftables table (`inet nut_guard`) that lets only pvehost itself and docker-prod (192.168.1.224:
-nut-exporter and Home Assistant) reach port 3493 and drops everyone else. It touches nothing but that
+nut-exporter and Home Assistant) reach port 3493 and drops everyone else. It has drop rules only (no accept),
+so it can only narrow access, never open 3493 past another firewall; it touches nothing but that
 port, never runs `flush ruleset` (`nftables.service` and its `/etc/nftables.conf` stay disabled), and
 starts before upsd at boot. Installed by `ops/requests/2026-12-17-nut-guard.sh`. A new remote client
 needs its address added there. `nft list table inet nut_guard` shows the drop counter.

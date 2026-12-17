@@ -11,7 +11,10 @@ delete table inet nut_guard
 table inet nut_guard {
 	chain input {
 		type filter hook input priority filter - 10; policy accept;
-		tcp dport 3493 ip saddr { 127.0.0.1, 192.168.1.224 } accept
-		tcp dport 3493 counter drop
+		# Drop rules only, no accept: a packet must pass every base chain on the hook, so this table can
+		# only narrow access, never open 3493 past another firewall (e.g. the Proxmox one, if enabled).
+		tcp dport 3493 ip saddr != { 127.0.0.1, 192.168.1.224 } counter drop
+		# upsd listens on IPv4 only (upsd.conf); IPv6 to 3493 is dropped too in case that changes
+		meta nfproto ipv6 tcp dport 3493 counter drop
 	}
 }

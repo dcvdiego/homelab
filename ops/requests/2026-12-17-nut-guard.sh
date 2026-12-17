@@ -62,5 +62,5 @@ fi
 echo "from docker-prod (192.168.1.224): connects"
 sleep 35   # two scrapes (15 s) after the guard: health is the last scrape's
 echo "prometheus job nut: $(nut_health || echo unknown) (reported only)"
-PVE '/usr/sbin/nft list chain inet nut_guard input' | grep -o 'counter packets [0-9]* bytes [0-9]*' | sed 's/^/dropped so far: /'
+PVE '/usr/sbin/nft list chain inet nut_guard input' | grep -o 'counter packets [0-9]* bytes [0-9]*' | sed 's/^/dropped so far (v4, v6): /'
 echo "done"
