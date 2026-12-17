@@ -59,7 +59,7 @@ glog=$(PVE "pct exec 101 -- docker logs --since $since grafana 2>&1") || { echo 
 errs=$(printf '%s\n' "$glog" | grep -i -E 'provisioning' | grep -i -E 'level=error' | head -n 5 || true)
 if [ -n "$errs" ]; then echo "provisioning errors:"; printf '%s\n' "$errs" | cut -c1-300; exit 1; fi
 echo "provisioning: no errors"
-sleep 150   # the disks group evaluates every 5 min, the others every minute
+sleep 150   # every group evaluates each minute: two cycles plus margin
 out=$(PVE 'sh -s' <<'SH'
 set -eu
 src=$(pct config 101 | sed -n 's|^mp[0-9]*: \([^,]*\),mp=/docker\(,.*\)\{0,1\}$|\1|p')

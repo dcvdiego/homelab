@@ -6,11 +6,11 @@
 apiVersion: 1
 
 groups:
-  # SMART and NVMe data from node_exporter's textfile collector on pvehost (prometheus-node-exporter-collectors: smartmon.prom, nvme.prom, refreshed by systemd timers).
+  # Every minute (cheap queries; the data itself refreshes every 15 min or so). SMART and NVMe data from node_exporter's textfile collector on pvehost (prometheus-node-exporter-collectors: smartmon.prom, nvme.prom, refreshed by systemd timers).
   - orgId: 1
     name: disks
     folder: Homelab
-    interval: 5m
+    interval: 1m
     rules:
       - uid: disk-smart-failing
         title: "Disk SMART health check failing"

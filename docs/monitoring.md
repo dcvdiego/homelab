@@ -57,7 +57,7 @@ since 2026-12-04 and a SATA link reset on sda, none of which had alerted.
 
 | Group | Rule | Source |
 |---|---|---|
-| disks (5 min) | SMART health failing, bad sectors, NVMe critical warning or media errors, SSD wear > 80 %, HDD/SSD > 55 °C, NVMe > 70 °C, SMART data older than 2 h, ZFS pool not ONLINE | node_exporter textfile collector on pvehost (`prometheus-node-exporter-collectors`: `smartmon.prom`, `nvme.prom`), node_exporter ZFS collector |
+| disks (1 min) | SMART health failing, bad sectors, NVMe critical warning or media errors, SSD wear > 80 %, HDD/SSD > 55 °C, NVMe > 70 °C, SMART data older than 2 h, ZFS pool not ONLINE | node_exporter textfile collector on pvehost (`prometheus-node-exporter-collectors`: `smartmon.prom`, `nvme.prom`), node_exporter ZFS collector |
 | services (1 min) | a systemd unit failed for 15 min (any host), a Frigate camera with < 1 fps for 10 min | node_exporter systemd collector, Frigate's metrics |
 | logs (1 min) | > 10 SSH login failures in 15 min, kernel disk/hardware errors, kernel crashes or hangs, ZFS events, failed Proxmox tasks, a spike in error-level journal lines or in a container's error lines (> 5x its daily average), a log source silent for 30 min | `log:*` series (below) |
 
