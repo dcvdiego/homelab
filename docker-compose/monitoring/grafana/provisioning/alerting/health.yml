@@ -514,6 +514,33 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+      - uid: loki-discarding
+        title: "Loki is discarding log lines"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Loki dropped {{ $values.A.Value }} log lines in 15 min ({{ $labels.reason }})"
+          description: >-
+            Dropped lines never reach the log alerts. too_far_behind / greater_than_max_sample_age: a sender replayed old lines (Alloy restart, backfill); rate_limited: a burst over Loki's limits. curl -s 192.168.1.224:3100/metrics | grep discarded
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (reason) (increase(loki_discarded_samples_total[15m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
       - uid: logs-silent
         title: "A log source went silent"
         condition: C

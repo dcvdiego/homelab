@@ -53,13 +53,15 @@ Dashboards only help when someone looks. These alerts (`grafana/provisioning/ale
 ntfy) cover what stopped quietly or is wearing out, from data that was already collected but unwatched.
 Written 2026-12-17, when a look at the logs found two cameras that had sent no frames for over a week
 (about 460,000 ffmpeg crashes, 55 % of all container log volume), `systemd-resolved` failed on docker-prod
-since 2026-12-04 and a SATA link reset on sda, none of which had alerted.
+since 2026-12-04 and a SATA link reset on sda, none of which had alerted. The same look found Loki silently discarding lines (~1.9M since 2026-12-04,
+including all 10 error-level kernel lines of that SATA reset) while the senders saw success: Prometheus
+now scrapes Loki and Alloy, and a discard pages.
 
 | Group | Rule | Source |
 |---|---|---|
 | disks (1 min) | SMART health failing, bad sectors, NVMe critical warning or media errors, SSD wear > 80 %, HDD/SSD > 55 °C, NVMe > 70 °C, SMART data older than 2 h, ZFS pool not ONLINE | node_exporter textfile collector on pvehost (`prometheus-node-exporter-collectors`: `smartmon.prom`, `nvme.prom`), node_exporter ZFS collector |
 | services (1 min) | a systemd unit failed for 15 min (any host), a Frigate camera with < 1 fps for 10 min, Frigate's camera metrics missing for 10 min | node_exporter systemd collector, Frigate's metrics |
-| logs (1 min) | > 10 SSH login failures in 15 min, kernel disk/hardware errors, kernel crashes or hangs, ZFS events, failed Proxmox tasks, a spike in error-level journal lines or in a container's error lines (> 5x its daily average), a log source silent for 30 min | `log:*` series (below) |
+| logs (1 min) | > 10 SSH login failures in 15 min, kernel disk/hardware errors, kernel crashes or hangs, ZFS events, failed Proxmox tasks, a spike in error-level journal lines or in a container's error lines (> 5x its daily average), a log source silent for 30 min, Loki discarding lines (its own counters, scraped since 2026-12-17) | `log:*` series (below) |
 
 **Log signals.** Loki's ruler runs LogQL recording rules (`config/loki-rules/fake/homelab.yml`) every
 minute and remote-writes the counts to Prometheus as `log:*:count15m`. Grafana alerts on them through the
