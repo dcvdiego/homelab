@@ -43,7 +43,9 @@ Same rule as here: propose and stop.
 
 - Public repo: `gh` as `homelabsito[bot]` (AGENTS.md).
 - Private repo: `git` and the Forgejo API with the `homelabsito` token at `~/.config/homelab/forgejo-token`
-  on the agents box (mode 600). Push a branch and open a PR. The token can't push or merge `main`.
+  on the agents box (mode 600). Send it as a scoped header (`GIT_CONFIG_KEY_0="http.http://git.homelab.lan:3200/.extraHeader"`),
+  never on argv or in a URL; push and open a PR with `scripts/forgejo-pr "<title>" <body.md>` in
+  `~/homelab-private`. The token can't push or merge `main`.
 - Ops requests here still run on the GitHub `homelab-ops` runner. A request for a private stack is
   written so it doesn't name the stack's contents, or is done live through `pve-root` with you
   watching.

@@ -52,7 +52,7 @@ There is no `.env`, API token, or host SSH key on the agents box by design — d
 ## Repository Map
 
 - `docker-compose/<stack>/` — one directory per Komodo stack (`docker-compose.yml` + `example.env` + optional `config/`). Merging a PR deploys changed stacks via `.github/workflows/apply.yml` (except `ops`, deployed from Komodo UI).
-- `ops/requests/` — one-off scripts executed by the self-hosted runner on merge ([ops/requests/README.md](ops/requests/README.md)).
+- `ops/requests/` — one-off scripts executed by the self-hosted runner on merge ([ops/requests/README.md](ops/requests/README.md)); `ops/pending-workflows/` holds workflow edits for the owner to move into `.github/workflows/`.
 - `scripts/` — helpers, image policy checks (`check-images.py`, `upstream-compose.py`, `image-policy.json`), and `release-notes.py`.
 - `terraform/` — Proxmox CTs (`bpg/proxmox`, Postgres state; [docs/terraform.md](docs/terraform.md)).
 - `windmill/` — automations (**TypeScript on Bun** only, never Python; [windmill/README.md](windmill/README.md)).
