@@ -82,7 +82,9 @@ for label, ip, tok in SERVERS:
     for r in recs:
         if r["type"] == "A" and r["name"] != domain and r["rData"]["ipAddress"].startswith("192.168."):
             seen.setdefault(r["name"], {}).setdefault(label, set()).add(r["rData"]["ipAddress"])
-if domain is None:
+if len(state) < len(SERVERS):
+    # The cross-instance checks (ONLY ON, CONFLICT) need both lists: change nothing on either
+    print("not changing anything: every instance must be readable first")
     sys.exit(1)
 
 
