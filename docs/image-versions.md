@@ -68,6 +68,7 @@ Kinds:
 | `grafana/alloy` | monitoring | batch | Versioned tags. | [docker](https://grafana.com/docs/alloy/latest/set-up/install/docker/) |
 | `hashicorp/terraform` | tfstate (drift) | batch | Versioned tags (`X.Y.Z`); the official image is Alpine + git. Keep it at or above the Terraform you run from WSL: an older binary refuses state written by a newer one (the drift check then alerts "check failed"). | [docker](https://hub.docker.com/r/hashicorp/terraform), [releases](https://github.com/hashicorp/terraform/releases) |
 | `prompve/prometheus-pve-exporter` | monitoring | batch | Versioned tags `X.Y.Z`. | [README](https://github.com/prometheus-pve/prometheus-pve-exporter) |
+| `ghcr.io/druggeri/nut_exporter` | monitoring | batch | Versioned tags `X.Y.Z` on ghcr.io; pinned exact. | [README](https://github.com/DRuggeri/nut_exporter) |
 | `louislam/uptime-kuma` | monitoring | batch | Major tag `2` in docs; pinned exact. | [README](https://github.com/louislam/uptime-kuma) |
 | `bugattiguy527/termix` | dev | batch | Tags `X.Y.Z` (older `release-X.Y.Z`). | [README](https://github.com/Termix-SSH/Termix) |
 | `ghcr.io/moghtech/komodo-core` | komodo | review | Upstream compose uses major tag `2`; Core and Periphery on the same version (grouped PR). Not a Komodo stack: deploy by hand (below). | [setup](https://komo.do/docs/setup/mongo) |

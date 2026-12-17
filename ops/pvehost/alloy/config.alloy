@@ -1,0 +1,59 @@
+// pvehost: the systemd journal to Loki on docker-prod. Installed by
+// ops/requests/2026-12-17-pvehost-alloy-journal.sh as /etc/alloy/config.alloy; change it here, then
+// in a new request. docs/monitoring.md -> Logs.
+//
+// Journal only: Proxmox, the kernel, NUT, smartd, sshd, cron and each CT's start/stop all log there
+// (about 0.5 MB a day). pveproxy's access log in /var/log is left out: it is mostly pve-exporter
+// polling the API every 15 s.
+// Ref: https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.journal/
+
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  // session-123.scope, run-…scope: a new label value per login or transient unit, so not a label
+  rule {
+    source_labels = ["unit"]
+    regex         = ".+\\.scope"
+    target_label  = "unit"
+    replacement   = ""
+  }
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    target_label  = "identifier"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+}
+
+loki.source.journal "pvehost" {
+  // On the first start, read back 12 h rather than the whole journal
+  max_age       = "12h"
+  relabel_rules = loki.relabel.journal.rules
+  labels        = {host = "pvehost", job = "systemd-journal"}
+  forward_to    = [loki.process.drop_noise.receiver]
+}
+
+loki.process "drop_noise" {
+  stage.match {
+    selector            = "{level=\"debug\"}"
+    action              = "drop"
+    drop_counter_reason = "debug"
+  }
+  stage.drop {
+    longer_than         = "8KB"
+    drop_counter_reason = "line_too_long"
+  }
+  forward_to = [loki.write.docker_prod.receiver]
+}
+
+loki.write "docker_prod" {
+  endpoint {
+    url = "http://192.168.1.224:3100/loki/api/v1/push"
+  }
+}

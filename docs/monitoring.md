@@ -10,6 +10,8 @@ are mounted from git (Komodo's checkout), so a merge plus a deploy changes them.
 | Proxmox guests (each LXC's CPU, memory, disk, network), storage | `pve-exporter` → pvehost API, read-only token (`/docker/grafana-monitoring/pve-exporter/token` in CT 101) | Prometheus | Homelab → Proxmox (pve-exporter) |
 | Frigate | its `/api/metrics` | Prometheus | — |
 | Logs (all containers, `/var/log`) | Alloy | Loki, 14 days | Logging Dashboard via Loki, Logs / App |
+| pvehost's systemd journal (Proxmox, kernel, NUT, smartd, sshd, CT start/stop) | Alloy on pvehost (apt, `ops/pvehost/alloy/`) → Loki on docker-prod | Loki, 14 days, labels `host="pvehost"`, `unit`, `identifier`, `level` | Explore; Homelab → UPS (NUT) for warnings and errors |
+| UPS: on battery, charge, runtime, battery health | `nut-exporter` → NUT's upsd on pvehost:3493 (`ops/pvehost/nut/`) | Prometheus | Homelab → UPS (NUT) |
 | Up/down, alerts to ntfy | Uptime Kuma | its embedded MariaDB | status page |
 | Memory near the limit, OOM kills, alerts to ntfy | Grafana alerting on Prometheus (below) | Grafana's database, rules from git | Alerting → Alert rules |
 
@@ -20,7 +22,7 @@ the Proxmox feed into InfluxDB had already stopped working.
 ## Alerts
 
 Uptime Kuma pages when something is **down**. Grafana pages on what comes before that, from Prometheus.
-The contact point, the policy and one rule are provisioned from `grafana/provisioning/alerting/homelab.yml`
+The contact point, the policy, the LXC memory rule and the UPS rules are provisioned from `grafana/provisioning/alerting/homelab.yml`
 (read-only in the UI; change them in git). The other rules were made in the UI and live in Grafana's database:
 High CPU Usage, High Memory Usage, High Disk Usage, Host Down, Memory Pressure and OOM Kill (any OOM kill on
 pvehost; `node_vmstat_oom_kill` counts kills inside CTs too, and `ssh pve-ro "journalctl -k --since -15min | grep
@@ -31,6 +33,10 @@ datasource by its UID `afhs5d6i6q328f`: never change that UID in `datasources.ym
 | Rule | Fires when | First thing to check |
 |---|---|---|
 | LXC memory above 90 % | a CT stays above 90 % of its memory limit for 10 min (`pve_memory_usage_bytes / pve_memory_size_bytes`) | `ssh <host>-ro 'sudo docker stats --no-stream'`; if it's real growth, raise the CT's memory in `terraform/containers.tf` |
+| UPS on battery | the UPS reports OB (checked every 30 s) | expected in a power cut; the message has the runtime left |
+| UPS battery low, pvehost shutting down | FSD, or LB while on battery (35 % or 7 min, NUT's threshold) | nothing to do: pvehost is going down; it boots when mains returns if the BIOS powers on after AC loss |
+| UPS battery needs replacing | RB for 10 min (the UPS's own self-test) | order the replacement cartridge; runtime is unreliable until then |
+| UPS unreachable | no data from NUT for 5 min | `ssh pve-ro 'upsc apc@localhost'`; USB cable, `systemctl status nut-driver@apc nut-server` |
 
 All rules go to ntfy topic `homelab` as user `grafana` (token `GRAFANA_NTFY_TOKEN` in the monitoring stack env,
 set by `ops/requests/2026-12-11-grafana-alerts.sh`), with a short title and one line per CT. A firing alert
@@ -39,6 +45,25 @@ repeats every 12 h; when it clears you get "Resolved: …".
 Why: on 2026-12-05 docker-tower (CT 104) sat at 97 % of 1.5 GB and the OOM killer took Renovate and
 pr-agent at 01:30. Nobody heard about it; the fix (4 GB by hand) only surfaced as Terraform drift. Ten OOM
 kills in the 30 days before went unnoticed.
+
+## UPS
+
+APC Smart-UPS C 1000 on pvehost's USB, run by NUT on pvehost ([ops/pvehost/nut/](../ops/pvehost/nut/README.md)).
+NUT decides "battery low" (35 % or 7 min left) and shuts pvehost down then. Three things read it:
+- **Prometheus**, through `nut-exporter` (no login: upsd serves values anonymously). Over USB this UPS
+  reports status, charge, runtime and battery voltage, not input voltage or load.
+- **Home Assistant**, through its NUT integration as user `homeassistant` (password only in
+  `/etc/nut/upsd.users` on pvehost).
+- **Loki**: NUT's own log lines (power lost, back on mains, shutdown) are in pvehost's journal:
+  `{host="pvehost", identifier=~"upsmon|upsd|usbhid-ups|nut-.*"}`.
+
+## Logs
+
+Loki keeps 14 days (`config/loki-config.yml`). Each host sends its own logs: Alloy in this stack for
+docker-prod's containers and `/var/log`, and Alloy on pvehost for its journal (`ops/pvehost/alloy/`,
+installed by `ops/requests/2026-12-17-pvehost-alloy-journal.sh`; about 0.5 MB a day). Both drop debug lines and lines
+over 8 KB before they are sent. pvehost's Alloy comes from Grafana's apt repo, so it updates with the
+host's `apt upgrade`; its config is changed in git and installed by a new request.
 
 ## Memory
 
@@ -63,5 +88,7 @@ Provisioned from `docker-compose/monitoring/grafana/`:
 - The dashboards in `dashboards/` go in the **Homelab** folder. They can't be saved from the UI: export
   the JSON and commit it instead. Both were imported from grafana.com (10347, 14282), with the data
   source changed to a `$ds` variable.
+- `dashboards/ups.json` (UPS (NUT)) was written for this repo: UPS status and history from Prometheus,
+  NUT's log lines and pvehost's journal warnings from Loki (`$loki` variable).
 
 Dashboards made in the UI (Node Exporter Full, the Loki ones) stay in Grafana's own database.

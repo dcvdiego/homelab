@@ -1,0 +1,24 @@
+# NUT on pvehost
+
+The APC Smart-UPS C 1000 is on pvehost's USB (`051d:0003`). NUT runs there as a **netserver**:
+
+- `usbhid-ups` driver, UPS name `apc` (`ups.conf`).
+- `upsd` listens on 127.0.0.1 and 192.168.1.148, port 3493 (`upsd.conf`). Reading values needs no
+  login, which is how `nut-exporter` in the monitoring stack works.
+- `upsmon` is the primary: on low battery it shuts pvehost down (`upsmon.conf`).
+- Users (`upsd.users`): `upsmon` (local, primary) and `homeassistant` (secondary: the Home Assistant NUT
+  integration). Their passwords are only in `/etc/nut/upsd.users` on pvehost (backed up daily by
+  `pve-config-export`), never in git: `upsd.users.example` has placeholders.
+
+**Low battery** is NUT's, not the UPS's: `ignorelb` with `battery.charge.low = 35` and
+`battery.runtime.low = 420` (7 min). The UPS's own threshold leaves too little time for Proxmox to stop
+every guest. When either is reached on battery, upsmon shuts pvehost down; on the way down NUT tells
+the UPS to cut its outlets and restore them when mains returns, so pvehost boots again if its BIOS is
+set to power on after AC loss.
+
+Set up live on 2026-12-17 (`apt install nut-server nut-client`, these files into `/etc/nut`, owner
+`root:nut`, mode 640). To rebuild: same packages, these files, real passwords in `upsd.users` and
+`upsmon.conf`, then `systemctl restart nut-driver.target nut-server nut-monitor` and
+`upsc apc@localhost`.
+
+Monitoring and alerts: [docs/monitoring.md](../../../docs/monitoring.md#ups).

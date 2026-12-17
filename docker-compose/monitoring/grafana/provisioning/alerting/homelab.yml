@@ -1,4 +1,4 @@
-# Grafana alerting from git: a rule for CTs near their memory limit, the ntfy contact point and the policy.
+# Grafana alerting from git: CTs near their memory limit, the UPS, the ntfy contact point and the policy.
 # The UI-made rules (High CPU/Memory/Disk Usage, Host Down, Memory Pressure, OOM Kill) live in Grafana's DB.
 # docs/monitoring.md -> Alerts. ${GRAFANA_NTFY_TOKEN} below is filled from the environment; the alert
 # templates keep a single "$" ($labels, $values): on Grafana 12.0.2 "$$" is stored literally.
@@ -77,3 +77,134 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0.9]}
+
+  # UPS (APC Smart-UPS C 1000, NUT on pvehost: ops/pvehost/nut/, docs/monitoring.md -> UPS). Status flags come
+  # from nut-exporter as network_ups_tools_ups_status{flag=...} 1/0. Evaluated every 30s: "on battery" is
+  # the one to hear about quickly.
+  - orgId: 1
+    name: ups
+    folder: Homelab
+    interval: 30s
+    rules:
+      - uid: ups-on-battery
+        title: UPS on battery
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "Mains power lost: UPS on battery, about {{ humanizeDuration $values.B.Value }} of battery left"
+          description: >-
+            pvehost shuts itself down at 35 % charge or 7 min left. If the cut is long, shut down non-essential CTs to stretch it.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max(network_ups_tools_ups_status{flag="OB"})'
+          - refId: B
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: afhs5d6i6q328f
+            model:
+              refId: B
+              instant: true
+              expr: 'max(network_ups_tools_battery_runtime)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: ups-battery-low
+        title: "UPS battery low, pvehost shutting down"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "UPS battery low ({{ humanizeDuration $values.B.Value }} left): NUT is shutting pvehost down"
+          description: >-
+            NUT shuts pvehost down now (upsmon on pvehost). It comes back when mains returns if the BIOS is set to power on after AC loss.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'clamp_max(max(network_ups_tools_ups_status{flag="FSD"}) + max(network_ups_tools_ups_status{flag="LB"}) * max(network_ups_tools_ups_status{flag="OB"}), 1)'
+          - refId: B
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: afhs5d6i6q328f
+            model:
+              refId: B
+              instant: true
+              expr: 'max(network_ups_tools_battery_runtime)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: ups-replace-battery
+        title: UPS battery needs replacing
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "The UPS reports its battery needs replacing (failed self-test)"
+          description: >-
+            Check the replacement cartridge for this model (APC lists it by serial on its site). Until it is replaced, runtime in a power cut may be far shorter than shown.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max(network_ups_tools_ups_status{flag="RB"})'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: ups-unreachable
+        title: UPS unreachable
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "No UPS data for 5 min: pvehost will NOT shut down cleanly in a power cut"
+          description: >-
+            Check: ssh pve-ro 'upsc apc@localhost; systemctl status nut-server nut-driver@apc' (USB cable, driver), then docker logs nut-exporter on docker-prod.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max(up{job="nut"})'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
