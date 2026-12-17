@@ -13,6 +13,7 @@ are mounted from git (Komodo's checkout), so a merge plus a deploy changes them.
 | pvehost's systemd journal (Proxmox, kernel, NUT, smartd, sshd, CT start/stop) | Alloy on pvehost (apt, `ops/pvehost/alloy/`) → Loki on docker-prod | Loki, 14 days, labels `host="pvehost"`, `unit`, `identifier`, `level` | Explore; Homelab → UPS (NUT) for warnings and errors |
 | UPS: on battery, charge, runtime, battery health | `nut-exporter` → NUT's upsd on pvehost:3493 (`ops/pvehost/nut/`) | Prometheus | Homelab → UPS (NUT) |
 | Up/down, alerts to ntfy | Uptime Kuma | its embedded MariaDB | status page |
+| Disk health and wear, ZFS, failed units, cameras, log signals | Grafana alerting on Prometheus, `health.yml` (below) | Prometheus | Alerting → Alert rules |
 | Memory near the limit, OOM kills, alerts to ntfy | Grafana alerting on Prometheus (below) | Grafana's database, rules from git | Alerting → Alert rules |
 
 Prometheus keeps 30 days, capped at 5 GB on disk. There used to be a second database, InfluxDB 2, fed by
@@ -22,7 +23,7 @@ the Proxmox feed into InfluxDB had already stopped working.
 ## Alerts
 
 Uptime Kuma pages when something is **down**. Grafana pages on what comes before that, from Prometheus.
-The contact point, the policy, the LXC memory rule and the UPS rules are provisioned from `grafana/provisioning/alerting/homelab.yml`
+The contact point, the policy, the LXC memory rule and the UPS rules are provisioned from `grafana/provisioning/alerting/homelab.yml`, the health rules from `health.yml`
 (read-only in the UI; change them in git). The other rules were made in the UI and live in Grafana's database:
 High CPU Usage, High Memory Usage, High Disk Usage, Host Down, Memory Pressure and OOM Kill (any OOM kill on
 pvehost; `node_vmstat_oom_kill` counts kills inside CTs too, and `ssh pve-ro "journalctl -k --since -15min | grep
@@ -45,6 +46,31 @@ repeats every 12 h; when it clears you get "Resolved: …".
 Why: on 2026-12-05 docker-tower (CT 104) sat at 97 % of 1.5 GB and the OOM killer took Renovate and
 pr-agent at 01:30. Nobody heard about it; the fix (4 GB by hand) only surfaced as Terraform drift. Ten OOM
 kills in the 30 days before went unnoticed.
+
+## Catching what nobody is watching
+
+Dashboards only help when someone looks. These alerts (`grafana/provisioning/alerting/health.yml`, all to
+ntfy) cover what stopped quietly or is wearing out, from data that was already collected but unwatched.
+Written 2026-12-17, when a look at the logs found two cameras that had sent no frames for over a week
+(about 460,000 ffmpeg crashes, 55 % of all container log volume), `systemd-resolved` failed on docker-prod
+since 2026-12-04 and a SATA link reset on sda, none of which had alerted.
+
+| Group | Rule | Source |
+|---|---|---|
+| disks (5 min) | SMART health failing, bad sectors, NVMe critical warning or media errors, SSD wear > 80 %, HDD/SSD > 55 °C, NVMe > 70 °C, SMART data older than 2 h, ZFS pool not ONLINE | node_exporter textfile collector on pvehost (`prometheus-node-exporter-collectors`: `smartmon.prom`, `nvme.prom`), node_exporter ZFS collector |
+| services (1 min) | a systemd unit failed for 15 min (any host), a Frigate camera with < 1 fps for 10 min | node_exporter systemd collector, Frigate's metrics |
+| logs (1 min) | > 10 SSH login failures in 15 min, kernel disk/hardware errors, kernel crashes or hangs, ZFS events, failed Proxmox tasks, a spike in error-level journal lines or in a container's error lines (> 5x its daily average), a log source silent for 30 min | `log:*` series (below) |
+
+**Log signals.** Loki's ruler runs LogQL recording rules (`config/loki-rules/fake/homelab.yml`) every
+minute and remote-writes the counts to Prometheus as `log:*:count15m`. Grafana alerts on them through the
+Prometheus datasource, so the rules don't depend on the Loki datasource's UID (left as made in the UI).
+Each pattern was run against 24 h of real logs before it went in. Spike rules compare with the last day's
+average, so steady noise (Frigate's crash loop) doesn't page but a new burst does. Loki's config and rules
+are mounted from git since 2026-12-17; the old copy in `/docker/grafana-monitoring/loki/loki-config.yml`
+is shadowed by the mount and can be deleted.
+
+A rule that fires for something meant to be that way should be fixed at the source (disable the unit, fix
+the camera's address) rather than silenced.
 
 ## UPS
 

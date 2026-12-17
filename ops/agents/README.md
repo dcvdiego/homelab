@@ -24,3 +24,26 @@ The box reaches Kuma directly only because its resolver is Technitium, whose spl
 resolves through a public resolver instead, every push hits the Access login and all three monitors
 alert. In that case the journal shows `curl: (22)` errors with good `dig` answers, not
 "no answer from …": check `resolvectl status` / `/etc/resolv.conf` before suspecting DNS itself.
+
+## Grafana MCP
+
+`mcp-grafana` gives the agent CLIs read-only Grafana: PromQL and LogQL queries, dashboards, and the state
+of every alert rule. It runs on demand over stdio (`docker run -i --rm`), nothing stays up.
+
+One-time setup (owner, because it needs a Grafana admin):
+
+1. Grafana → Administration → Users and access → Service accounts → **Add service account**
+   `mcp-agents`, role **Viewer** → **Add service account token** (name `agents-box`).
+2. On the agents box, paste the token without it reaching the shell history or argv:
+
+       install -m 600 /dev/null ~/.config/homelab/grafana-mcp.env
+       read -rs T && printf 'GRAFANA_SERVICE_ACCOUNT_TOKEN=%s\n' "$T" > ~/.config/homelab/grafana-mcp.env; unset T
+
+3. Install and register it for Claude Code (user scope, every project):
+
+       install -m 755 ~/homelab/ops/agents/mcp-grafana ~/.local/bin/
+       claude mcp add --scope user grafana -- ~/.local/bin/mcp-grafana
+
+Why each layer: the Viewer role is what Grafana enforces; `--disable-write` and the `--enabled-tools`
+list keep write, admin and raw-API tools from being offered at all; `--usage-stats disabled` sends
+nothing to Grafana Labs. Revoke: delete the token in Grafana and the env file here.

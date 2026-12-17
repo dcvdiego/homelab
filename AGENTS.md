@@ -15,6 +15,7 @@ credentials or copy them in. Everything goes through Warpgate (LXC 106) or unaut
 | Need | Use |
 |---|---|
 | Metrics, logs | Prometheus `http://192.168.1.224:9090`, Loki `http://192.168.1.224:3100` (no auth) |
+| Grafana (dashboards, alert states, PromQL/LogQL) | MCP server `grafana` (`ops/agents/mcp-grafana`, Viewer token, read-only) |
 | Read-only shell | `ssh pve-ro`, `ssh docker-prod-ro`, `ssh docker-tower-ro`: user `ai-agent` with journals, `/var/log`, `sudo pct list/config/status`, `sudo pvesm status`, `sudo docker ps/logs/top/stats/images/compose ls` |
 | A change, owner **not** watching | Open a PR (below). Don't wait for it: say what you proposed and stop |
 | A change, owner watching (debugging, upgrades) | `ssh pve-root`: root on pvehost, needs the owner's approval |

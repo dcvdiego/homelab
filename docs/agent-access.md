@@ -25,6 +25,7 @@ agents box (LXC 102)                                         Warpgate (LXC 106) 
 | Piece | Stops |
 |---|---|
 | No keys, tokens or `.env` on the agents box | A prompt-injected agent, or a bad postinstall in one of the five CLIs, finds nothing that writes |
+| Grafana MCP (`ops/agents/mcp-grafana`): service account `mcp-agents`, role **Viewer**, token in `~/.config/homelab/grafana-mcp.env` (600) | Read-only like `komodo-ro.env`: dashboards, alert states and the Prometheus/Loki data (already readable without auth on the LAN). The server is also started with `--disable-write` and a read-only tool list. Revoke in Grafana → Service accounts |
 | Warpgate holds every host key; users limited by key **and** source IP | Stealing the agent's key from elsewhere does nothing; one place to revoke; every session recorded |
 | `ai-agent` read-only: groups for logs, exact sudo commands, no `docker` group | The read targets can't be turned into root (the old `sudo cat /etc/*` and `sudo journalctl` rules could) |
 | `pve-root` needs approval per session, ntfy push to the phone | Root only while the owner has said yes and can watch |

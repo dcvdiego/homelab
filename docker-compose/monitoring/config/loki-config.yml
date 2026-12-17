@@ -43,5 +43,23 @@ compactor:
   retention_enabled: true
   delete_request_store: filesystem
 
+# Log signals (config/loki-rules/fake/*.yml, from git): recording rules only. Loki counts matching lines
+# every minute and remote-writes the counts to Prometheus as log:* series; Grafana alerts on those through
+# the Prometheus datasource (grafana/provisioning/alerting/health.yml). No Alertmanager is involved.
+# "fake" is the tenant Loki uses with auth_enabled: false.
 ruler:
   alertmanager_url: http://localhost:9093
+  enable_api: true
+  evaluation_interval: 1m
+  storage:
+    type: local
+    local:
+      directory: /etc/loki-rules
+  rule_path: /etc/loki/ruler-scratch
+  wal:
+    dir: /etc/loki/ruler-wal
+  remote_write:
+    enabled: true
+    clients:
+      prometheus:
+        url: http://prometheus:9090/api/v1/write
