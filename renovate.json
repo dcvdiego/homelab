@@ -40,6 +40,7 @@
         "tecnativa/docker-socket-proxy",
         "binwiederhier/ntfy",
         "prompve/prometheus-pve-exporter",
+        "ghcr.io/druggeri/nut_exporter",
         "grafana/alloy",
         "prom/prometheus",
         "grafana/loki",
@@ -246,6 +247,7 @@
       "prBodyNotes": ["**Termix**: 26.x needs a 2.9 install that has started once: go 1.x → 2.9.x (merge, let it start) → 26.x, never straight to 26."]
     },
     {"matchPackageNames": ["prompve/prometheus-pve-exporter"], "sourceUrl": "https://github.com/prometheus-pve/prometheus-pve-exporter"},
+    {"matchPackageNames": ["ghcr.io/druggeri/nut_exporter"], "sourceUrl": "https://github.com/DRuggeri/nut_exporter"},
     {"matchPackageNames": ["grafana/loki"], "sourceUrl": "https://github.com/grafana/loki"},
     {"matchPackageNames": ["nextcloud"], "sourceUrl": "https://github.com/nextcloud/server"},
     {"matchPackageNames": ["couchdb"], "sourceUrl": "https://github.com/apache/couchdb"},

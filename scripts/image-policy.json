@@ -248,6 +248,9 @@
     "prompve/prometheus-pve-exporter": {
       "github": "prometheus-pve/prometheus-pve-exporter"
     },
+    "ghcr.io/druggeri/nut_exporter": {
+      "github": "DRuggeri/nut_exporter"
+    },
     "grafana/loki": [
       {
         "changelog": "https://raw.githubusercontent.com/grafana/loki/main/docs/sources/setup/upgrade/_index.md",

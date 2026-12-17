@@ -1,0 +1,20 @@
+#!/usr/sbin/nft -f
+# /etc/nut/nut-guard.nft on pvehost, loaded by nut-guard.service. NUT's upsd (TCP 3493) answers only
+# pvehost itself and docker-prod (192.168.1.224: nut-exporter and Home Assistant; containers there reach
+# pvehost from that address). upsd has no client ACL of its own (no libwrap in Debian's build).
+#
+# Its own table, touching nothing else: no "flush ruleset" (that is /etc/nftables.conf, whose service
+# stays disabled), and the Proxmox firewall's tables are left alone. Only port 3493 is matched; every
+# other packet passes this chain untouched (policy accept).
+table inet nut_guard
+delete table inet nut_guard
+table inet nut_guard {
+	chain input {
+		type filter hook input priority filter - 10; policy accept;
+		# Drop rules only, no accept: a packet must pass every base chain on the hook, so this table can
+		# only narrow access, never open 3493 past another firewall (e.g. the Proxmox one, if enabled).
+		tcp dport 3493 ip saddr != { 127.0.0.1, 192.168.1.224 } counter drop
+		# upsd listens on IPv4 only (upsd.conf); IPv6 to 3493 is dropped too in case that changes
+		meta nfproto ipv6 tcp dport 3493 counter drop
+	}
+}

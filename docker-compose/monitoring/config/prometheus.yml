@@ -40,4 +40,17 @@ scrape_configs:
       - target_label: __address__
         replacement: pve-exporter:9221
 
+  # UPS: nut-exporter asks NUT's upsd on pvehost for UPS "apc" (ops/pvehost/nut/). up == 0 means the
+  # exporter, upsd or the USB link is down: alert "UPS unreachable".
+  - job_name: nut
+    metrics_path: /ups_metrics
+    params:
+      ups: [apc]
+    static_configs:
+      - targets:
+          - nut-exporter:9199
+        labels:
+          env: homelab
+          ups: apc
+
   # Container metrics arrive from Alloy's cAdvisor by remote write (/api/v1/write), not by scrape.
