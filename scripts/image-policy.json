@@ -251,6 +251,9 @@
     "ghcr.io/druggeri/nut_exporter": {
       "github": "DRuggeri/nut_exporter"
     },
+    "grafana/mcp-grafana": {
+      "github": "grafana/mcp-grafana"
+    },
     "grafana/loki": [
       {
         "changelog": "https://raw.githubusercontent.com/grafana/loki/main/docs/sources/setup/upgrade/_index.md",

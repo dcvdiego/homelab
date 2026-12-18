@@ -606,7 +606,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "{host=\"pvehost\", level=~\"emerg|alert|crit|err|warning\"}"
+          "expr": "{host=\"pvehost\", level=~\"emerg|alert|crit|err|error|warning\"}"
         }
       ],
       "options": {

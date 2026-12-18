@@ -1,0 +1,574 @@
+# Health alerts from git: disks, ZFS, failed services, cameras and log signals. docs/monitoring.md ->
+# "Catching what nobody is watching". Contact point and policy are in homelab.yml (ntfy, repeat 12 h).
+# All rules read Prometheus. The log ones read log:* series that Loki's ruler writes there from LogQL
+# (docker-compose/monitoring/config/loki-rules/fake/homelab.yml), so no Loki datasource UID is needed.
+# Templates keep a single "$" ($labels, $values): on Grafana 12.0.2 "$$" is stored literally.
+apiVersion: 1
+
+groups:
+  # Every minute (cheap queries; the data itself refreshes every 15 min or so). SMART and NVMe data from node_exporter's textfile collector on pvehost (prometheus-node-exporter-collectors: smartmon.prom, nvme.prom, refreshed by systemd timers).
+  - orgId: 1
+    name: disks
+    folder: Homelab
+    interval: 1m
+    rules:
+      - uid: disk-smart-failing
+        title: "Disk SMART health check failing"
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.disk }} fails its SMART overall health check"
+          description: >-
+            The drive itself predicts failure. Check backups first, then: ssh pve-ro 'sudo smartctl -a {{ $labels.disk }}' (or ask the owner). Plan a replacement.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'min by (disk) (smartmon_device_smart_healthy)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+      - uid: disk-bad-sectors
+        title: "Disk has bad sectors"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.disk }}: {{ $values.A.Value }} pending or uncorrectable sectors, or sectors reallocated in the last 24 h"
+          description: >-
+            All drives were at 0 on 2026-12-17. A growing count means the disk is failing: check the ZFS pool (zpool status) and backups.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (disk) ({__name__=~"smartmon_(current_pending_sector|offline_uncorrectable)_raw_value"} or (max_over_time(smartmon_reallocated_sector_ct_raw_value[24h]) - min_over_time(smartmon_reallocated_sector_ct_raw_value[24h])))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: nvme-health-warning
+        title: "NVMe health warning"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.device }} raised a critical warning or logged media errors"
+          description: >-
+            Read it with: ssh pve-ro 'sudo nvme smart-log /dev/{{ $labels.device }}'. Spare below threshold and read-only mode fire while they last; media_errors is a lifetime counter, so only new errors count (clears 24 h after the last one).
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (device) (nvme_critical_warning + clamp_max(max_over_time(nvme_media_errors_total[24h]) - min_over_time(nvme_media_errors_total[24h]), 1))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: ssd-wear-high
+        title: "SSD wear above 80 %"
+        condition: C
+        for: 1h
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.disk }} has used {{ $values.A.Value }} % of its rated write endurance"
+          description: >-
+            On 2026-12-17: 980 PROs at 20-22 %, Intel SSDs at 0 %. Plan a replacement before 100 %.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (disk) (label_replace(nvme_percentage_used_ratio * 100, "disk", "/dev/$1", "device", "(.*)") or (100 - smartmon_media_wearout_indicator_value))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [80]}
+      - uid: disk-hot
+        title: "Hard disk or SATA SSD above 55 °C"
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.disk }} at {{ $values.A.Value }} °C"
+          description: >-
+            Normal is 35-40 °C. Check airflow and fans in the server case.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (disk) (smartmon_temperature_celsius_raw_value)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [55]}
+      - uid: nvme-hot
+        title: "NVMe above 70 °C"
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.device }} at {{ $values.A.Value }} °C"
+          description: >-
+            Normal is about 40 °C. Sustained heat throttles the drive and wears it faster.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (device) (nvme_temperature_celsius)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [70]}
+      - uid: smart-data-stale
+        title: "SMART data not refreshed"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.file }} on pvehost is {{ humanizeDuration $values.A.Value }} old"
+          description: >-
+            The disk alerts above are blind until it refreshes. Check: ssh pve-ro 'systemctl list-timers | grep prometheus-node-exporter'.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (file) (time() - node_textfile_mtime_seconds{instance="192.168.1.148:9100", file=~".*/(smartmon|nvme)\\.prom"})'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [7200]}
+      - uid: zfs-pool-unhealthy
+        title: "ZFS pool not ONLINE"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "ZFS pool {{ $labels.zpool }} is {{ $labels.state }}"
+          description: >-
+            Check: ssh pve-ro 'zpool status -x'. flash (NVMe mirror) holds the CTs; vault holds the bulk data.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (zpool, state) (node_zfs_zpool_state{state!="online"})'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+  # Things that stop quietly: a failed systemd unit, a camera with no frames.
+  - orgId: 1
+    name: services
+    folder: Homelab
+    interval: 1m
+    rules:
+      - uid: systemd-unit-failed
+        title: "systemd unit failed"
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.name }} failed on {{ $labels.instance }}"
+          description: >-
+            Read why: journalctl -u {{ $labels.name }} on that host (pve-ro / docker-prod-ro / docker-tower-ro). A unit that is meant to be off should be disabled, not left failed.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (instance, name) (node_systemd_unit_state{state="failed"})'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: frigate-camera-down
+        title: "Frigate camera has no frames"
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Camera {{ $labels.camera_name }} has sent no frames for 10 min"
+          description: >-
+            Usually the camera's IP changed or it is off the network. Frigate's log shows the address it tries: logcli query '{container="frigate"} |= "{{ $labels.camera_name }}"'.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (camera_name) (frigate_camera_fps)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+
+      # Frigate itself down or its metrics gone: every camera series disappears, which the rule above
+      # sees as "no data" (OK). Uptime Kuma pages on the web UI; this covers the metrics feed too.
+      - uid: frigate-metrics-missing
+        title: "Frigate camera metrics missing"
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "No camera metrics from Frigate for 10 min: camera alerts are blind"
+          description: >-
+            Frigate is down or Prometheus can't scrape it (job frigate, frigate:5000/api/metrics). Check: docker ps / docker logs frigate on docker-prod, and Prometheus -> Targets.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'absent(frigate_camera_fps)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+  # Log signals: log:* series from Loki's ruler (counts over the last 15 min).
+  - orgId: 1
+    name: logs
+    folder: Homelab
+    interval: 1m
+    rules:
+      - uid: ssh-auth-failures
+        title: "SSH login failures"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $values.A.Value }} failed SSH logins on {{ $labels.host }} in 15 min"
+          description: >-
+            Nothing on the LAN should be guessing passwords. Find the source: logcli query '{host="{{ $labels.host }}"} |~ "Failed|Invalid user"'.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (host) (log:ssh_auth_failures:count15m)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [10]}
+      - uid: kernel-hardware-errors
+        title: "Kernel reports disk or hardware errors"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }}: {{ $values.A.Value }} disk/hardware error lines in the kernel log"
+          description: >-
+            Read them: ssh pve-ro 'journalctl -k --since -30min'. A single link reset after cables were moved is usually harmless; repeats mean a cable, port or disk going bad.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (host) (log:kernel_hw_errors:count15m)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: kernel-crashes
+        title: "Kernel reports crashes or hangs"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }}: {{ $values.A.Value }} segfault/lockup lines in the kernel log"
+          description: >-
+            ssh pve-ro 'journalctl -k --since -30min | grep -iE "segfault|lockup|blocked"' names the process.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (host) (log:kernel_crashes:count15m)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: zfs-events
+        title: "ZFS reported a problem"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }}: ZFS event daemon logged {{ $values.A.Value }} problem lines"
+          description: >-
+            ssh pve-ro 'zpool status -x; journalctl -t zed --since -1h'.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (host) (log:zfs_events:count15m)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: pve-task-errors
+        title: "Proxmox task failed"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "A Proxmox task (backup, CT start, migration) failed on {{ $labels.host }}"
+          description: >-
+            Proxmox UI -> Tasks, or: ssh pve-ro 'journalctl --since -30min | grep -iE "task error|finished with errors"'.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (host) (log:pve_task_errors:count15m)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: journal-error-spike
+        title: "Spike in error-level log lines"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.identifier }} on {{ $labels.host }}: {{ $values.A.Value }} error lines in 15 min, over 5x its daily average"
+          description: >-
+            logcli query '{host="{{ $labels.host }}", identifier="{{ $labels.identifier }}", level=~"err|error|crit"}'
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              # No errors = no sample, so the baseline is sum / 1440 (one sample a minute), not an average of the
+              # samples that exist: a quiet source's first burst fires. Armed once a day of history exists.
+              expr: 'max by (host, identifier) (log:journal_errors:count15m > 20 and log:journal_errors:count15m > 5 * ((sum_over_time(log:journal_errors:count15m[1d] offset 15m) / 1440 or log:journal_errors:count15m * 0) + 1) and on() max(log:lines:count15m offset 1d))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: container-error-spike
+        title: "Spike in a container's error lines"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.container }}: {{ $values.A.Value }} error lines in 15 min, over 5x its daily average"
+          description: >-
+            logcli query '{container="{{ $labels.container }}"} |~ "(?i)error|fatal|panic"' --since 15m. Steady noise doesn't page: only a jump against the last day.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              # No errors = no sample, so the baseline is sum / 1440 (one sample a minute), not an average of the
+              # samples that exist: a quiet source's first burst fires. Armed once a day of history exists.
+              expr: 'max by (container) (log:container_errors:count15m > 100 and log:container_errors:count15m > 5 * ((sum_over_time(log:container_errors:count15m[1d] offset 15m) / 1440 or log:container_errors:count15m * 0) + 1) and on() max(log:lines:count15m offset 1d))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: loki-discarding
+        title: "Loki is discarding log lines"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Loki dropped {{ $values.A.Value }} log lines in 15 min ({{ $labels.reason }})"
+          description: >-
+            Dropped lines never reach the log alerts. too_far_behind / greater_than_max_sample_age: a sender replayed old lines (Alloy restart, backfill); rate_limited: a burst over Loki's limits. curl -s 192.168.1.224:3100/metrics | grep discarded
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (reason) (increase(loki_discarded_samples_total[15m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: logs-silent
+        title: "A log source went silent"
+        condition: C
+        for: 30m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "No logs from {{ $labels.host }} ({{ $labels.source }}) for 30 min"
+          description: >-
+            Every log alert above is blind while this fires. Check Alloy (pvehost: systemctl status alloy; docker-prod: docker logs alloy) and Loki (docker logs loki).
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              expr: 'absent(log:lines:count15m{host="pvehost", source="journal"}) or absent(log:lines:count15m{host="docker-prod", source="containers"})'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}

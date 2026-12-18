@@ -27,7 +27,7 @@
     {
       "customType": "regex",
       "description": "Images referenced from scripts, marked with a '# renovate: image' comment on the same line",
-      "managerFilePatterns": ["/^scripts/.+\\.sh$/"],
+      "managerFilePatterns": ["/^scripts/.+\\.sh$/", "/^ops/agents/[^/]+$/"],
       "matchStrings": ["(?<depName>[a-z0-9./-]+):(?<currentValue>[^@\\s\"']+)@(?<currentDigest>sha256:[a-f0-9]{64})\\S*\\s+# renovate: image"],
       "datasourceTemplate": "docker"
     }
@@ -42,6 +42,7 @@
         "ghcr.io/kiwix/kiwix-serve",
         "prompve/prometheus-pve-exporter",
         "ghcr.io/druggeri/nut_exporter",
+        "grafana/mcp-grafana",
         "grafana/alloy",
         "prom/prometheus",
         "grafana/loki",
@@ -249,6 +250,7 @@
     },
     {"matchPackageNames": ["prompve/prometheus-pve-exporter"], "sourceUrl": "https://github.com/prometheus-pve/prometheus-pve-exporter"},
     {"matchPackageNames": ["ghcr.io/druggeri/nut_exporter"], "sourceUrl": "https://github.com/DRuggeri/nut_exporter"},
+    {"matchPackageNames": ["grafana/mcp-grafana"], "sourceUrl": "https://github.com/grafana/mcp-grafana"},
     {"matchPackageNames": ["grafana/loki"], "sourceUrl": "https://github.com/grafana/loki"},
     {"matchPackageNames": ["nextcloud"], "sourceUrl": "https://github.com/nextcloud/server"},
     {"matchPackageNames": ["couchdb"], "sourceUrl": "https://github.com/apache/couchdb"},
