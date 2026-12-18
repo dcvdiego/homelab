@@ -36,8 +36,11 @@ for entry in "${names[@]}"; do
   if [[ -z $file ]]; then echo "!! $entry: not found on the mirror"; fail=1; continue; fi
   if [[ -f $file ]]; then echo "== $file already here"; else
     echo ">> $file"
-    want=$(curl -fsSL "$MIRROR/$dir/$file.sha256" | awk '{print $1}')
-    wget -c -q --show-progress -O "$file.part" "$MIRROR/$dir/$file"
+    want=$(curl -fsSL "$MIRROR/$dir/$file.sha256" | awk '{print $1}') || true
+    if [[ -z $want ]]; then echo "!! $file: no checksum from the mirror, skipping"; fail=1; continue; fi
+    if ! wget -c -q --show-progress -O "$file.part" "$MIRROR/$dir/$file"; then
+      echo "!! $file: download failed, re-run to resume"; fail=1; continue
+    fi
     echo "   verifying sha256"
     if [[ $(sha256sum "$file.part" | awk '{print $1}') != "$want" ]]; then
       echo "!! $file: checksum mismatch, deleting the .part"; rm -f "$file.part"; fail=1; continue
