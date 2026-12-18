@@ -30,7 +30,7 @@ Stack Exchange, DevDocs, iFixit, …). Stack `docker-compose/kiwix`, on **docker
 ```bash
 # on docker-prod (or tower: same /data), as a user that can write /data; long, so run it in tmux.
 # get-zim.sh and zims.txt from a checkout of this repo, or copy the two files over.
-sudo install -d -o diego -g diego /data/kiwix
+# First time: do Setup below first (Backblaze exclusion before any download).
 ./get-zim.sh -f zims.txt
 # one-off
 get-zim.sh wikipedia/wikipedia_en_all_maxi
@@ -43,13 +43,19 @@ Wikipedia flavour per language (maxi = images, nopic = text ~40% of the size, mi
 
 ## Setup (once)
 
-1. `/data/kiwix` + first downloads (above). Something small first (e.g. `wikivoyage/wikivoyage_en_all_maxi`)
-   to check the stack before the big ones.
-2. Komodo: new Stack `kiwix`, repo `dcvdiego/homelab`, run directory `docker-compose/kiwix`, server
+1. `sudo install -d -o diego -g diego /data/kiwix`, then **exclude it in the Backblaze client before
+   downloading anything** (it would start uploading the ZIMs as they arrive).
+2. Download something small (e.g. `wikivoyage/wikivoyage_en_all_maxi`) to check the stack with.
+3. Check that `https://kiwix.$DOMAIN` from outside (phone on mobile data, Tailscale off) lands on the
+   Cloudflare Access login. The `*.$DOMAIN` Access app covers it (checked 2026-12-18, before the first
+   deploy), so there is no per-host app to create.
+4. Komodo: new Stack `kiwix`, repo `dcvdiego/homelab`, run directory `docker-compose/kiwix`, server
    `docker-prod`, env `DOMAIN=<the domain>`. Deploy.
-3. Technitium: `kiwix.$DOMAIN` → 192.168.1.224 on both instances.
-4. Backblaze exclusion (above). Optional: Uptime Kuma HTTP check, Homepage tile.
+5. Technitium, on both instances: a **Primary zone** named `kiwix.$DOMAIN` with one A record →
+   192.168.1.224. Not an A record in the `$DOMAIN` Forwarder zone: that sends IPv6 and Chrome clients
+   out through Access ([networking.md](networking.md#split-dns-names-are-per-host-primary-zones)).
+6. The full list: `./get-zim.sh -f zims.txt`. Optional: Uptime Kuma HTTP check, Homepage tile.
 
 ## Undo
 
-Stop/delete the Komodo stack, `rm -r /data/kiwix`, remove the DNS records.
+Stop/delete the Komodo stack, `rm -r /data/kiwix`, delete the `kiwix.$DOMAIN` zones in Technitium.
