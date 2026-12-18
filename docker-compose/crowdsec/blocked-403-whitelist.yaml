@@ -1,0 +1,15 @@
+# 403s Traefik answered itself, without reaching a backend (server URL "-" in the access log). Nearly
+# all are the CrowdSec bouncer's own blocks, and counting them feeds bans back into themselves:
+# - Traefik up before CrowdSec (docker-prod restart): the bouncer can't reach CrowdSec and answers 403
+#   to everyone, then CrowdSec starts, reads those 403s as http-generic-403-bf and bans the clients.
+# - A banned client that keeps polling logs more 403s, so the 4h ban renews for as long as it polls.
+# Both hit the owner's home IP on 2026-12-18.
+#
+# Still counted: 403s from a backend (they carry its URL) and every other status. AppSec (WAF) alerts
+# don't come from this log, so they're unaffected.
+name: homelab/blocked-403
+description: "Ignore 403s Traefik answered without reaching a backend (the bouncer's own blocks)"
+whitelist:
+  reason: "Blocked by Traefik, never reached a backend"
+  expression:
+    - evt.Meta.service == 'http' && evt.Meta.http_status == '403' && evt.Parsed.traefik_server_url == '-'
