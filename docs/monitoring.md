@@ -67,7 +67,8 @@ now scrapes Loki and Alloy, and a discard pages.
 minute and remote-writes the counts to Prometheus as `log:*:count15m`. Grafana alerts on them through the
 Prometheus datasource, so the rules don't depend on the Loki datasource's UID (left as made in the UI).
 Each pattern was run against 24 h of real logs before it went in. Spike rules compare with the last day's
-average, so steady noise (Frigate's crash loop) doesn't page but a new burst does. Loki's config and rules
+average, so steady noise (Frigate's crash loop) doesn't page but a new burst does, including
+the first errors of a source that had none. They arm a day after the log rules first run. Loki's config and rules
 are mounted from git since 2026-12-17; the old copy in `/docker/grafana-monitoring/loki/loki-config.yml`
 is shadowed by the mount and can be deleted.
 

@@ -478,7 +478,9 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (host, identifier) (log:journal_errors:count15m > 20 and log:journal_errors:count15m > 5 * (avg_over_time(log:journal_errors:count15m[1d] offset 15m) + 1))'
+              # No errors = no sample, so the baseline is sum / 1440 (one sample a minute), not an average of the
+              # samples that exist: a quiet source's first burst fires. Armed once a day of history exists.
+              expr: 'max by (host, identifier) (log:journal_errors:count15m > 20 and log:journal_errors:count15m > 5 * ((sum_over_time(log:journal_errors:count15m[1d] offset 15m) / 1440 or log:journal_errors:count15m * 0) + 1) and on() max(log:lines:count15m offset 1d))'
           - refId: C
             datasourceUid: __expr__
             model:
@@ -505,7 +507,9 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (container) (log:container_errors:count15m > 100 and log:container_errors:count15m > 5 * (avg_over_time(log:container_errors:count15m[1d] offset 15m) + 1))'
+              # No errors = no sample, so the baseline is sum / 1440 (one sample a minute), not an average of the
+              # samples that exist: a quiet source's first burst fires. Armed once a day of history exists.
+              expr: 'max by (container) (log:container_errors:count15m > 100 and log:container_errors:count15m > 5 * ((sum_over_time(log:container_errors:count15m[1d] offset 15m) / 1440 or log:container_errors:count15m * 0) + 1) and on() max(log:lines:count15m offset 1d))'
           - refId: C
             datasourceUid: __expr__
             model:
