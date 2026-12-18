@@ -83,6 +83,7 @@ Kinds:
 | `tecnativa/docker-socket-proxy` | traefik | batch | Versioned tags. | [README](https://github.com/Tecnativa/docker-socket-proxy) |
 | `crowdsecurity/crowdsec` | crowdsec | batch | Versioned tags. | [Docker Hub](https://hub.docker.com/r/crowdsecurity/crowdsec) |
 | `binwiederhier/ntfy` | ntfy | batch | Versioned tags. | [install](https://docs.ntfy.sh/install/) |
+| `ghcr.io/kiwix/kiwix-serve` | kiwix | batch | Versioned tags (kiwix-tools releases; `-N` suffixes are image rebuilds). Stateless, ZIMs read-only. | [docker README](https://github.com/kiwix/kiwix-tools/blob/main/docker/README.md) |
 | `devture/exim-relay` | smtp-relay | batch | Versioned tags `X.Y-rN-N`. | [Docker Hub](https://hub.docker.com/r/devture/exim-relay) |
 | `grafana/grafana-oss` | monitoring | batch | Versioned tags. | [docker](https://grafana.com/docs/grafana/latest/setup-grafana/installation/docker/) |
 | `prom/prometheus` | monitoring | batch | Versioned tags. | [install](https://prometheus.io/docs/prometheus/latest/installation/) |
