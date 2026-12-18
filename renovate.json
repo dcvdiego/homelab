@@ -39,6 +39,7 @@
         "crowdsecurity/crowdsec",
         "tecnativa/docker-socket-proxy",
         "binwiederhier/ntfy",
+        "ghcr.io/kiwix/kiwix-serve",
         "prompve/prometheus-pve-exporter",
         "ghcr.io/druggeri/nut_exporter",
         "grafana/mcp-grafana",
