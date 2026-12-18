@@ -283,6 +283,9 @@
     "binwiederhier/ntfy": {
       "github": "binwiederhier/ntfy"
     },
+    "ghcr.io/kiwix/kiwix-serve": {
+      "github": "kiwix/kiwix-tools"
+    },
     "devture/exim-relay": {
       "link": "https://github.com/devture/exim-relay/blob/main/CHANGELOG.md"
     },
