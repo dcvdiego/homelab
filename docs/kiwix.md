@@ -25,7 +25,7 @@ Stack Exchange, DevDocs, iFixit, …). Stack `docker-compose/kiwix`, on **docker
 
 `docker-compose/kiwix/get-zim.sh` downloads the newest release of each name into `/data/kiwix`
 (resumable, `.part` until the mirror's sha256 matches, then renamed). `zims.txt` is the curated list
-(~178 GB with English Wikipedia maxi; extras and Gutenberg subjects commented out at the bottom).
+(~283 GB, of which English Wikipedia maxi 127 and 12 Gutenberg subjects 105; extras commented out at the bottom).
 
 ```bash
 # on docker-prod (or tower: same /data), as a user that can write /data; long, so run it in tmux.
