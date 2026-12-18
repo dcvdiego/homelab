@@ -54,7 +54,9 @@ Wikipedia flavour per language (maxi = images, nopic = text ~40% of the size, mi
 5. Technitium, on both instances: a **Primary zone** named `kiwix.$DOMAIN` with one A record →
    192.168.1.224. Not an A record in the `$DOMAIN` Forwarder zone: that sends IPv6 and Chrome clients
    out through Access ([networking.md](networking.md#split-dns-names-are-per-host-primary-zones)).
-6. The full list: `./get-zim.sh -f zims.txt`. Optional: Uptime Kuma HTTP check, Homepage tile.
+6. The full list: `./get-zim.sh -f zims.txt`. Then run a few searches and check the 4 GB memory cap
+   holds: `docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' kiwix` should print `false 0`
+   (only tested with a small ZIM before the first deploy). Optional: Uptime Kuma HTTP check, Homepage tile.
 
 ## Undo
 
