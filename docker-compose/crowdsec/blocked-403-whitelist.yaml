@@ -1,0 +1,20 @@
+# The CrowdSec bouncer's own blocks: a 403 with an empty body that never reached a backend (server URL
+# "-" in Traefik's access log). Counting them feeds bans back into themselves:
+# - Traefik up before CrowdSec (docker-prod restart): the bouncer can't reach CrowdSec and answers 403
+#   to everyone, then CrowdSec starts, reads those 403s as http-generic-403-bf and bans the clients.
+# - A banned client that keeps polling logs more 403s, so the 4h ban renews for as long as it polls.
+# Both hit the owner's home IP on 2026-12-18.
+#
+# Still counted: 403s from a backend (they carry its URL), 403s with a body from other Traefik
+# middlewares (ipAllowList writes "Forbidden", forward auth passes on its server's page), and every
+# other status. AppSec (WAF) alerts don't come from this log, so they're unaffected.
+#
+# Setting banHtmlFilePath on the bouncer would give its blocks a body: update this file if you do.
+name: homelab/blocked-403
+description: "Ignore the CrowdSec bouncer's own 403s (empty body, no backend)"
+whitelist:
+  reason: "Blocked by the CrowdSec bouncer"
+  expression:
+    - >-
+      evt.Meta.service == 'http' && evt.Meta.http_status == '403'
+        && evt.Parsed.traefik_server_url == '-' && evt.Parsed.body_bytes_sent == '0'
