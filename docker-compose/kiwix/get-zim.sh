@@ -18,7 +18,8 @@ prune=0 names=()
 while (($#)); do
   case $1 in
     --prune) prune=1 ;;
-    -f) shift; while read -r l; do l=${l%%#*}; l=${l//[[:space:]]/}; [[ -n $l ]] && names+=("$l"); done <"$1" ;;
+    -f) shift; [[ -r ${1:-} ]] || { echo "!! -f needs a readable list file"; exit 1; }
+        while read -r l || [[ -n $l ]]; do l=${l%%#*}; l=${l//[[:space:]]/}; [[ -n $l ]] && names+=("$l"); done <"$1" ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) names+=("$1") ;;
   esac
@@ -49,7 +50,7 @@ for entry in "${names[@]}"; do
   fi
   if ((prune)); then
     for old in "${name}"_????-??.zim; do
-      [[ -f $old && $old != "$file" ]] && { echo "   pruning $old"; rm -f -- "$old"; }
+      [[ -f $old && $old < $file ]] && { echo "   pruning $old"; rm -f -- "$old"; }
     done
   fi
 done
