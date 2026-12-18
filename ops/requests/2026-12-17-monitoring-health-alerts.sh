@@ -11,10 +11,10 @@
 # 2. Prometheus receives log:lines:count15m for pvehost's journal and docker-prod's containers
 #    (stops here if not: Grafana untouched).
 # 3. Restart grafana, healthy, no provisioning errors; the 20 health rules exist (read-only copy of
-#    grafana.db) and after two evaluations their states are listed. Firing ones are reported, not a
+#    grafana.db), each has been evaluated and none is in Error. Firing ones are reported, not a
 #    failure: on 2026-12-17 four were expected (two failed systemd units, two cameras without frames).
 #
-# Undo: revert the PR, then restart grafana with the UIDs of health.yml under deleteRules.
+# Undo: revert the PR (Loki then reads /docker/grafana-monitoring/loki/loki-config.yml again: keep it), then restart grafana with the UIDs of health.yml under deleteRules.
 set -u
 PVE() { ssh -F "$OPS_SSH_CONFIG" pve "$@"; }
 PROM=http://192.168.1.224:9090
@@ -77,8 +77,7 @@ glog=$(PVE "pct exec 101 -- docker logs --since $since grafana 2>&1") || { echo 
 errs=$(printf '%s\n' "$glog" | grep -i -E 'provisioning' | grep -i -E 'level=error' | head -n 5 || true)
 if [ -n "$errs" ]; then echo "provisioning errors:"; printf '%s\n' "$errs" | cut -c1-300; exit 1; fi
 echo "provisioning: no errors"
-sleep 150   # every group evaluates each minute: two cycles plus margin
-out=$(PVE 'sh -s' <<'SH'
+states() { PVE 'sh -s' <<'SH'
 set -eu
 src=$(pct config 101 | sed -n 's|^mp[0-9]*: \([^,]*\),mp=/docker\(,.*\)\{0,1\}$|\1|p')
 case $src in /*) ;; ?*) src=$(pvesm path "$src") ;; *) echo "CT 101 has no /docker mount" >&2; exit 1 ;; esac
@@ -89,7 +88,17 @@ U="'disk-smart-failing','disk-bad-sectors','nvme-health-warning','ssd-wear-high'
 echo "rules: $(sqlite3 "$t" "select count(*) from alert_rule where uid in ($U)")"
 sqlite3 "$t" "select 'state: ' || r.uid || ' ' || coalesce(i.current_state,'(not evaluated yet)') from alert_rule r left join alert_instance i on i.rule_uid = r.uid where r.uid in ($U) order by i.current_state, r.uid"
 SH
-) || { echo "grafana.db: could not read"; exit 1; }
+}
+# Every group evaluates each minute. Wait (5 min at most) until all rules have a state and none is Error:
+# a rule whose query fails would otherwise stay silent for good.
+out="" bad=""
+for _ in $(seq 1 20); do
+  out=$(states) || { echo "grafana.db: could not read"; exit 1; }
+  bad=$(printf '%s\n' "$out" | grep -E '^state: .* (Error.*|\(not evaluated yet\))$' || true)
+  [ -z "$bad" ] && break
+  sleep 15
+done
 printf '%s\n' "$out" | sort -u
 printf '%s\n' "$out" | grep -qx 'rules: 20' || { echo "expected 20 health rules"; exit 1; }
+if [ -n "$bad" ]; then echo "rules that can't evaluate after 5 min:"; printf '%s\n' "$bad" | sort -u; exit 1; fi
 echo "done (any 'Alerting' above is a real finding, see the PR)"

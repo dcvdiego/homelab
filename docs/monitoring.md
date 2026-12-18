@@ -70,7 +70,7 @@ Each pattern was run against 24 h of real logs before it went in. Spike rules co
 average, so steady noise (Frigate's crash loop) doesn't page but a new burst does, including
 the first errors of a source that had none. They arm a day after the log rules first run. Loki's config and rules
 are mounted from git since 2026-12-17; the old copy in `/docker/grafana-monitoring/loki/loki-config.yml`
-is shadowed by the mount and can be deleted.
+is shadowed by the mount. Keep it: reverting the mount makes Loki read it again.
 
 A rule that fires for something meant to be that way should be fixed at the source (disable the unit, fix
 the camera's address) rather than silenced.
