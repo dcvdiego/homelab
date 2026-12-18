@@ -47,7 +47,7 @@ groups:
         execErrState: Error
         labels: {severity: warning}
         annotations:
-          summary: "{{ $labels.disk }} reports {{ $values.A.Value }} reallocated, pending or uncorrectable sectors"
+          summary: "{{ $labels.disk }}: {{ $values.A.Value }} pending or uncorrectable sectors, or sectors reallocated in the last 24 h"
           description: >-
             All drives were at 0 on 2026-12-17. A growing count means the disk is failing: check the ZFS pool (zpool status) and backups.
         data:
@@ -57,7 +57,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (disk) ({__name__=~"smartmon_(reallocated_sector_ct|current_pending_sector|offline_uncorrectable)_raw_value"})'
+              expr: 'max by (disk) ({__name__=~"smartmon_(current_pending_sector|offline_uncorrectable)_raw_value"} or (max_over_time(smartmon_reallocated_sector_ct_raw_value[24h]) - min_over_time(smartmon_reallocated_sector_ct_raw_value[24h])))'
           - refId: C
             datasourceUid: __expr__
             model:
@@ -76,7 +76,7 @@ groups:
         annotations:
           summary: "{{ $labels.device }} raised a critical warning or logged media errors"
           description: >-
-            Read it with: ssh pve-ro 'sudo nvme smart-log /dev/{{ $labels.device }}'. Spare below threshold, read-only mode and media errors all count.
+            Read it with: ssh pve-ro 'sudo nvme smart-log /dev/{{ $labels.device }}'. Spare below threshold and read-only mode fire while they last; media_errors is a lifetime counter, so only new errors count (clears 24 h after the last one).
         data:
           - refId: A
             relativeTimeRange: {from: 600, to: 0}
@@ -84,7 +84,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (device) (nvme_critical_warning + clamp_max(nvme_media_errors_total, 1))'
+              expr: 'max by (device) (nvme_critical_warning + clamp_max(max_over_time(nvme_media_errors_total[24h]) - min_over_time(nvme_media_errors_total[24h]), 1))'
           - refId: C
             datasourceUid: __expr__
             model:
