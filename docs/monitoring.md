@@ -37,6 +37,7 @@ datasource by its UID `afhs5d6i6q328f`: never change that UID in `datasources.ym
 | UPS on battery | the UPS reports OB (checked every 30 s) | expected in a power cut; the message has the runtime left |
 | UPS battery low, pvehost shutting down | FSD, or LB while on battery (35 % or 7 min, NUT's threshold) | nothing to do: pvehost is going down; it boots when mains returns if the BIOS powers on after AC loss |
 | UPS battery needs replacing | RB for 10 min (the UPS's own self-test) | order the replacement cartridge; runtime is unreliable until then |
+| UPS alarm: no battery protection | the ALARM flag for 1 min (`ups.alarm` has the text) | on 2026-12-18 the UPS dropped its load with "No battery installed!" while charge read 100 % and RB stayed 0; shut pvehost down, then check the battery connector |
 | UPS unreachable | no data from NUT for 5 min | `ssh pve-ro 'upsc apc@localhost'`; USB cable, `systemctl status nut-driver@apc nut-server` |
 
 All rules go to ntfy topic `homelab` as user `grafana` (token `GRAFANA_NTFY_TOKEN` in the monitoring stack env,
