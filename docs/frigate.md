@@ -39,5 +39,5 @@ Names below match the seed config; the live config may use others, so read it fi
 ## Integrations
 
 - **HA:** native Reolink integration (NVR entry: `camera.*_fluent`, Reolink AI person/vehicle/animal sensors, sirens, lights) + Frigate custom integration **v5.15.6**, installed manually in `/docker/ha/custom_components/frigate` (no HACS; update by replacing the folder) at `http://127.0.0.1:5000` → `camera.doorbell`/`garden`/`front_porch`. MQTT via `mosquitto` (anonymous).
-- **Prometheus:** job `frigate` scrapes `frigate:5000/api/metrics` over `network_default`. The live config is `/docker/grafana-monitoring/prometheus/config/prometheus.yml` (reload with SIGHUP; no lifecycle API).
+- **Prometheus:** job `frigate` scrapes `frigate:5000/api/metrics` over `network_default`. The config is `docker-compose/monitoring/config/prometheus.yml`, mounted from git (since 2026-11-26); a change needs `docker restart prometheus` after the deploy (no lifecycle API).
 - **Homepage** (`docker-tower`): Frigate widget via `https://frigate.$DOMAIN`, pinned to `192.168.1.224` with `extra_hosts` (`docker-tower` resolves through `1.1.1.1`). Uses `HOMEPAGE_VAR_FRIGATE_*` stack env vars.

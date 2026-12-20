@@ -4,7 +4,11 @@ services:
     container_name: loki
     image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
     volumes:
-      - /docker/grafana-monitoring/loki:/etc/loki
+      - /docker/grafana-monitoring/loki:/etc/loki  # data: chunks, index, WAL
+      # Config and log-signal rules from git, not a copy on the host (until 2026-12-17 the config was a
+      # hand-kept copy in the data dir, identical to config/loki-config.yml)
+      - ./config/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - ./config/loki-rules:/etc/loki-rules:ro
     ports:
       - "3100:3100"
     restart: unless-stopped

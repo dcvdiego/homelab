@@ -11,6 +11,7 @@ There is no `.env`, API token, or host SSH key on the agents box by design — d
 | Need | Use |
 |---|---|
 | Metrics & logs | Prometheus `http://192.168.1.224:9090`, Loki `http://192.168.1.224:3100` (no auth) |
+| Grafana (dashboards, alert states, PromQL/LogQL) | MCP server `grafana` (`ops/agents/mcp-grafana`, Viewer token, read-only) |
 | Read-only shell | `ssh pve-ro`, `ssh docker-prod-ro`, `ssh docker-tower-ro` (`ai-agent`: journals, `/var/log`, `sudo pct list/config/status`, `sudo pvesm status`, `sudo docker ps/logs/top/stats/images/compose ls`) |
 | Unattended change (owner away) | Open a PR (workflow below) |
 | Live change (owner watching) | `ssh pve-root` — root on `pvehost`, requires phone approval |

@@ -1,0 +1,69 @@
+# Log signals: Loki counts matching lines every minute over the last 15 min and remote-writes them to
+# Prometheus. Grafana alerts on these log:* series (grafana/provisioning/alerting/health.yml).
+# docs/monitoring.md -> "Catching what nobody is watching". Each pattern was run against 24 h of real
+# logs on 2026-12-17 before it went in; the counts in the comments are from that day.
+#
+# A count with no matching lines produces no series (not 0): the alerts treat "no data" as OK, except
+# the silence check, which looks for the absence of log:lines:count15m on purpose.
+groups:
+  - name: log-signals
+    interval: 1m
+    rules:
+      # Lines received per source. Absent = a source stopped sending (host down, Alloy or Loki broken).
+      - record: log:lines:count15m
+        expr: sum by (host) (count_over_time({job="systemd-journal"}[15m]))
+        labels:
+          source: journal
+      - record: log:lines:count15m
+        expr: sum(count_over_time({container=~".+"}[15m]))
+        labels:
+          host: docker-prod
+          source: containers
+
+      # Failed SSH logins (0 on 2026-12-17). pvehost: journal; docker-prod: /var/log/auth.log.
+      - record: log:ssh_auth_failures:count15m
+        expr: >-
+          sum by (host) (count_over_time({job="systemd-journal", identifier=~"sshd.*"}
+          |~ `(?i)(failed password|invalid user|authentication failure|failed publickey|maximum authentication attempts)` [15m]))
+      - record: log:ssh_auth_failures:count15m
+        expr: >-
+          sum by (host) (count_over_time({job="varlogs", filename="/var/log/auth.log"}
+          |~ `(?i)sshd.*(failed password|invalid user|authentication failure|failed publickey|maximum authentication attempts)` [15m]))
+
+      # Disk, controller, memory and thermal trouble in the kernel log (1 on 2026-12-17: sda/ata5 failed a
+      # write and reset its link at 14:33, then recovered).
+      - record: log:kernel_hw_errors:count15m
+        expr: >-
+          sum by (host) (count_over_time({identifier="kernel"}
+          |~ `(?i)(i/o error|blk_update_request|buffer i/o error|medium error|uncorrectable|ata[0-9]+(\.[0-9]+)?: (failed command|exception)|hard resetting link|nvme[0-9]+n?[0-9]*: .*(timeout|reset|error)|ext4-fs error|corruption|machine check|mce: |hardware error|edac .*(ce|ue|error)|critical temperature|thermal.*throttl)` [15m]))
+
+      # Crashes and hangs (0 on 2026-12-17)
+      - record: log:kernel_crashes:count15m
+        expr: >-
+          sum by (host) (count_over_time({identifier="kernel"}
+          |~ `(?i)(segfault at|general protection fault|traps: .* trap|kernel bug|soft lockup|hung_task|blocked for more than)` [15m]))
+
+      # ZFS event daemon reporting a problem (0 on 2026-12-17)
+      - record: log:zfs_events:count15m
+        expr: >-
+          sum by (host) (count_over_time({identifier="zed"}
+          |~ `(?i)(error|fault|degraded|unavail|checksum|removed|io_failure|data)` [15m]))
+
+      # Proxmox tasks that failed: backups, migrations, CT start (0 on 2026-12-17)
+      - record: log:pve_task_errors:count15m
+        expr: >-
+          sum by (host) (count_over_time({host="pvehost"}
+          |~ `(?i)(task error|finished with errors|backup .*failed)` [15m]))
+
+      # Error-level journal lines per program (2 on 2026-12-17, pveproxy). Alerted on as a spike against
+      # the day's average, not as an absolute number.
+      - record: log:journal_errors:count15m
+        expr: >-
+          sum by (host, identifier) (count_over_time({job="systemd-journal", level=~"emerg|alert|crit|err|error"}[15m]))
+
+      # Error-ish lines per container (frigate: 665k on 2026-12-17, two cameras unreachable; others
+      # 100-300). Also alerted on as a spike against the day's average.
+      - record: log:container_errors:count15m
+        expr: >-
+          sum by (container) (count_over_time({container=~".+"}
+          |~ `(?i)\b(error|fatal|panic|exception|traceback)\b` [15m]))

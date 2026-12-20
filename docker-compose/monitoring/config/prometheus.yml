@@ -53,4 +53,17 @@ scrape_configs:
           env: homelab
           ups: apc
 
+  # The log pipeline itself: Loki's discard counters (lines it accepted the push for but dropped) and
+  # docker-prod Alloy's send/drop counters. On 2026-12-17 Loki had dropped ~1.9M lines since 2026-12-04
+  # (too_far_behind, greater_than_max_sample_age, rate_limited) while neither sender reported an error: nothing
+  # alerted. Alert "Loki is discarding log lines" (health.yml).
+  - job_name: loki
+    static_configs:
+      - targets: [loki:3100]
+        labels: {env: homelab}
+  - job_name: alloy
+    static_configs:
+      - targets: [alloy:12345]
+        labels: {env: homelab, host: docker-prod}
+
   # Container metrics arrive from Alloy's cAdvisor by remote write (/api/v1/write), not by scrape.

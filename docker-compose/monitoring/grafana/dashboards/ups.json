@@ -259,7 +259,7 @@
             "type": "prometheus",
             "uid": "${ds}"
           },
-          "expr": "max(network_ups_tools_ups_status{flag=\"RB\"})",
+          "expr": "(2 * max(network_ups_tools_ups_status{flag=\"ALARM\"}) > 0) or max(network_ups_tools_ups_status{flag=\"RB\"})",
           "legendFormat": "",
           "instant": false
         }
@@ -292,6 +292,11 @@
                   "text": "REPLACE",
                   "color": "red",
                   "index": 1
+                },
+                "2": {
+                  "text": "FAULT",
+                  "color": "red",
+                  "index": 2
                 }
               }
             }
@@ -606,7 +611,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "{host=\"pvehost\", level=~\"emerg|alert|crit|err|warning\"}"
+          "expr": "{host=\"pvehost\", level=~\"emerg|alert|crit|err|error|warning\"}"
         }
       ],
       "options": {

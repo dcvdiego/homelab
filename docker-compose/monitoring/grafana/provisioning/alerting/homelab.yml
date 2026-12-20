@@ -181,6 +181,34 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+      - uid: ups-alarm
+        title: "UPS alarm: no battery protection"
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "The UPS reports a fault: a power cut or its self-test may drop everything plugged into it"
+          description: >-
+            Which fault: ssh pve-ro 'upsc apc@localhost ups.alarm'. "No battery installed!" = battery disconnected or failed (2026-12-18: charge still read 100 % and "replace battery" stayed off). Shut pvehost down before touching the battery.
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: afhs5d6i6q328f   # = datasources.yml uid
+            model:
+              refId: A
+              instant: true
+              # The exporter only sends the ALARM flag while there is an alarm, unlike the other flags.
+              expr: 'max(network_ups_tools_ups_status{flag="ALARM"}) or vector(0)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
       - uid: ups-unreachable
         title: UPS unreachable
         condition: C
