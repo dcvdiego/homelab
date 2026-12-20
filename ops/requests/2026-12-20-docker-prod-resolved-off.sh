@@ -36,7 +36,8 @@ systemctl reset-failed $U 2>/dev/null || true
 echo "after: $(state)"
 if ! lookup; then
   echo "lookups fail: turning $U back on"
-  systemctl enable --now $U 2>/dev/null || true
+  systemctl enable --now $U || echo "could NOT turn $U back on"
+  echo "now: $(state)"
   exit 1
 fi
 echo "lookups: ok"
