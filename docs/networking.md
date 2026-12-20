@@ -87,6 +87,12 @@ Fixed by:
   it: removing it re-breaks Technitium on the next restart.
 - Re-authenticating docker-prod in Tailscale and starting the container.
 
+**systemd-resolved is disabled on docker-prod** (2026-12-20,
+`ops/requests/2026-12-20-docker-prod-resolved-off.sh`). Tailscale restarts it on every network change,
+and Docker's bridges at boot cause more restarts than systemd allows, so it failed at each boot. Nothing
+uses it: `/etc/resolv.conf` points at Tailscale (`100.100.100.100`), or at `1.1.1.1` when Tailscale is
+stopped. Keep `no-stub-listener.conf` all the same, in case it is ever turned back on.
+
 Monitoring (Uptime Kuma, group **DNS**, from `scripts/uptime-kuma-monitors.py` in the private repo):
 
 | Monitor | What it proves |
