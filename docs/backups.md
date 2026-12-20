@@ -137,6 +137,7 @@ before `compose up`), so nothing is upgraded without a copy.
 | forgejo | `/docker/forgejo/data` (SQLite DB, repos, `app.ini`; without tmp, log). Offsite copy of `homelab-private`: the push mirror to a private GitHub repo (docs/forgejo-split.md) | forgejo |
 | notes | `mariadb-dump` of `notes-db-1` (Vikunja); `/docker/vikunja/files` (attachments, avatars) | notes-vikunja-1 |
 | karakeep | `/docker/karakeep/data` (SQLite DB, assets). Meilisearch is a rebuildable index, not copied | karakeep-web |
+| floppy | `/docker/floppy/db` (SQLite DB). Floppy's own snapshots and Redis are not copied | floppy |
 
 - Where: `/etc/komodo/pre-deploy-backups/<stack>/<timestamp>/` on the Docker host, newest 3 per stack.
   The host rootfs is in the vzdump jobs, so they reach PBS too. Sizes today: a few MB to ~900 MB

@@ -50,6 +50,7 @@ RECORDS = [
     ("vaultwarden",     "192.168.1.224"),
     ("vikunja",         "192.168.1.224"),
     ("paperless",       "192.168.1.224"),
+    ("floppy",          "192.168.1.224"),
 
     # --- Infrastructure ---
     ("git",             "192.168.1.248"),   # Forgejo (direct port 3200)

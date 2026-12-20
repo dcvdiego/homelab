@@ -152,6 +152,11 @@ case "$STACK" in
     # isn't copied: it's an index Karakeep rebuilds (Admin > Background jobs > Reindex).
     stop karakeep-web
     files karakeep-data /docker/karakeep/data ;;
+  floppy)
+    # SQLite DB (db.sqlite3). Stopped for a consistent copy. Floppy's own snapshots (backups/) and
+    # Redis (Celery queue/cache) aren't copied.
+    stop floppy
+    files floppy-db /docker/floppy/db ;;
   forgejo)
     # SQLite DB, repos, LFS, custom/conf/app.ini: all under /docker/forgejo/data. Stopped so the DB and
     # the repos match. The runner holds only its registration (re-creatable) and is not copied.

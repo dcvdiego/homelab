@@ -84,4 +84,4 @@ There is no `.env`, API token, or host SSH key on the agents box by design — d
 | Home Assistant, Z2M, OTBR, Matter (`haos` stack) | [docs/home-assistant.md](docs/home-assistant.md) |
 | Cameras & Frigate (`frigate` stack) | [docs/frigate.md](docs/frigate.md) |
 | Agents box (`LXC 102`) setup & services | [docs/agents.md](docs/agents.md) |
-| Monitoring, Proxmox host, Karakeep, Paperless, Productivity | [docs/monitoring.md](docs/monitoring.md), [docs/proxmox.md](docs/proxmox.md), [docs/karakeep.md](docs/karakeep.md), [docs/paperless.md](docs/paperless.md), [docs/productivity.md](docs/productivity.md) |
+| Monitoring, Proxmox host, Karakeep, Paperless, Floppy, Productivity | [docs/monitoring.md](docs/monitoring.md), [docs/proxmox.md](docs/proxmox.md), [docs/karakeep.md](docs/karakeep.md), [docs/paperless.md](docs/paperless.md), [docs/floppy.md](docs/floppy.md), [docs/productivity.md](docs/productivity.md) |

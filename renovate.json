@@ -102,7 +102,8 @@
         "ghcr.io/windmill-labs/windmill-extra",
         "ghcr.io/rustic-rs/rustic",
         "ghcr.io/karakeep-app/karakeep",
-        "ghcr.io/paperless-ngx/paperless-ngx"
+        "ghcr.io/paperless-ngx/paperless-ngx",
+        "ghcr.io/dannyvfilms/floppy"
       ],
       "addLabels": ["review"]
     },
@@ -215,6 +216,11 @@
       "addLabels": ["review"],
       "sourceUrl": "https://github.com/karakeep-app/karakeep",
       "prBodyNotes": ["**Karakeep**: read the release notes for config changes; `/data` (SQLite + assets) is backed up by the Komodo pre-deploy. Chrome and Meilisearch follow the release's docker/docker-compose.yml (CI syncs them); a Meilisearch version change needs the one-time index upgrade (https://docs.karakeep.app/administration/meilisearch-upgrade)."]
+    },
+    {
+      "matchPackageNames": ["ghcr.io/dannyvfilms/floppy"],
+      "sourceUrl": "https://github.com/dannyvfilms/Floppy",
+      "prBodyNotes": ["**Floppy**: single maintainer; migrations run at startup and may not be reversible, so read the notes of every release in between. `/docker/floppy/db` (SQLite) is backed up by the Komodo pre-deploy. Never rotate `FLOPPY_SECRET` (it encrypts saved integration credentials). Docs: https://github.com/dannyvfilms/Floppy/blob/latest/docs/deployment.md"]
     },
     {
       "matchPackageNames": ["ghcr.io/paperless-ngx/paperless-ngx"],
