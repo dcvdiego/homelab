@@ -177,8 +177,8 @@ groups:
       - uid: smart-data-stale
         title: "SMART data not refreshed"
         condition: C
-        for: 0s
-        noDataState: OK
+        for: 15m   # a pvehost reboot is not a fault
+        noDataState: Alerting   # no .prom files at all: every disk rule is blind
         execErrState: Error
         labels: {severity: warning}
         annotations:
@@ -536,7 +536,9 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'sum by (reason) (increase(loki_discarded_samples_total[15m]))'
+              # The counter appears with the first discard, and increase() ignores a series' first value: count a
+              # series younger than 15 min in full.
+              expr: 'sum by (reason) ((loki_discarded_samples_total unless max_over_time(loki_discarded_samples_total[1d] offset 15m)) or increase(loki_discarded_samples_total[15m]))'
           - refId: C
             datasourceUid: __expr__
             model:

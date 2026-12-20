@@ -62,6 +62,21 @@ case "$got" in
   *) echo "no docker-prod containers series after 3 min: Grafana NOT restarted"; exit 1 ;;
 esac
 
+echo "== metrics the rules read"
+# A rule on a series that doesn't exist is Normal forever (noDataState: OK). Not loki_discarded_*: it
+# only exists once Loki has discarded something.
+missing=""
+for m in smartmon_device_smart_healthy smartmon_reallocated_sector_ct_raw_value smartmon_current_pending_sector_raw_value \
+         smartmon_temperature_celsius_raw_value nvme_critical_warning nvme_media_errors_total nvme_percentage_used_ratio \
+         nvme_temperature_celsius 'node_textfile_mtime_seconds{file=~".*/smartmon.prom"}' \
+         'node_textfile_mtime_seconds{file=~".*/nvme.prom"}' node_zfs_zpool_state node_systemd_unit_state \
+         frigate_camera_fps network_ups_tools_ups_status; do
+  n=$(curl -fsS -G "$PROM/api/v1/query" --data-urlencode "query=count($m)" | jq -r '.data.result[0].value[1] // "0"') || n=0
+  [ "$n" -gt 0 ] || missing="$missing $m"
+done
+[ -z "$missing" ] || { echo "no data for:$missing (Grafana NOT restarted)"; exit 1; }
+echo "all present"
+
 echo "== 3. Grafana"
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 PVE 'pct exec 101 -- docker restart grafana' >/dev/null || { echo "docker restart grafana: failed"; exit 1; }
