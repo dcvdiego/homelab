@@ -88,5 +88,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          "$RUNNER_TEMP/bin/release-notes" --root pr --base "$BASE_SHA" --out-dir digest
+          # from where the PR branched: main's own updates since then aren't this PR's
+          from=$(git -C pr merge-base "$BASE_SHA" HEAD)
+          "$RUNNER_TEMP/bin/release-notes" --root pr --base "$from" --out-dir digest
           "$RUNNER_TEMP/bin/post-comments" "$PR" digest --skip-if "No version changes."
