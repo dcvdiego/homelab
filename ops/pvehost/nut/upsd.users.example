@@ -1,0 +1,6 @@
+[upsmon]
+  password = <in /etc/nut/upsd.users on pvehost>
+  upsmon primary
+[homeassistant]
+  password = <in /etc/nut/upsd.users on pvehost>
+  upsmon secondary

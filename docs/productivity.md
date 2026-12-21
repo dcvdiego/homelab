@@ -16,7 +16,7 @@ agents offload **logistics** (filing, linking, reminding, finding), never **thin
 |---|---|---|
 | Capture | `j` / `t` in zsh (dotfiles `~/.config/zsh/capture.zsh`), Obsidian mobile, Zulip capture bot (tasks and links) | — |
 | Know | Obsidian vault, synced by LiveSync; from phase 3 a server-side copy committed to Forgejo `diego/vault` for agents and history | **No**, personal |
-| Do | Vikunja `tasks.$DOMAIN`: projects Inbox / Me / Home; board Now (≤3) / Next / Later / Done | No: Home reaches Zulip through the bot |
+| Do | Vikunja `tasks.$DOMAIN`: projects Inbox / Me / Home; board Now (≤3) / Next / Later / Done | Home only: shared with your partner (read & write); it also reaches Zulip through the bot |
 | Decide together | Zulip `#home`, one topic per project | **Yes**, the shared space |
 | Later pile | Karakeep `karakeep.$DOMAIN` ([karakeep.md](karakeep.md)), tagged by local Ollama | — |
 | Paperwork | Paperless-ngx + paperless-gpt (phase 3) | — |
@@ -56,7 +56,9 @@ agreements renew monthly), never a tier that trains on prompts. Health, money an
 
 ## Phase 2: the household loop
 
-Your partner never needs Vikunja: Home tasks come in through Zulip and go back out to it.
+Your partner has a Vikunja account with Home shared (read & write) for lists, but never needs it: Home
+tasks also come in through Zulip and go back out to it. Vikunja sign-ups are closed
+(`VIKUNJA_SERVICE_ENABLEREGISTRATION`); reopen them briefly for a new account.
 
 - Anyone in `#home` @-mentions the capture bot (or DMs it) → task in Vikunja Home, ✅ on the message.
 - A Home task added or finished in Vikunja → one line in `#home` › `tasks` (`home_sync`, every 5 min).

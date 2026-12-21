@@ -14,7 +14,29 @@ written down here once per image, and from then on they're enforced by config in
 | `cmd/release-notes` | Quotes each project's **official** upgrade notes for every release between what runs and the update (breaking changes, upgrade steps, deprecations, removals), as comments on the Renovate dashboard issue and on each PR that changes a version (workflow `release-notes`). Where to read them per image: `"release_notes"` in `scripts/image-policy.json`. Quotes, not summaries: the vetting is still a person's (or an agent's) job, against this repo's config. |
 | Komodo pre-deploy | Critical stacks back up their data before every deploy, and the deploy stops if the backup fails ([docs/backups.md](backups.md#pre-deploy-backups)). |
 
-Adding or changing an image: follow **AGENTS.md → Adding or updating a stack**.
+## Adding or updating a stack
+
+Every image runs the version **its own project's docs** say to run, pinned, and updated through Renovate PRs. CI (`cmd/check-images`) fails a PR that breaks any of this, so do it before opening the PR:
+
+1. **Read the project's install and upgrade docs** (not a blog post, not memory). Note: the image the docs name (registry and repo), its tag scheme, whether it ships its own compose file with companion images (database, cache), and its upgrade rules: can versions be skipped, backups, migrations, downgrades.
+2. **Companions from the project's compose**: if the project publishes a compose file per release (like Immich, authentik, Zulip), copy its companion images verbatim from the compose **for the version you pin** and add the stack under `upstream_compose` in `scripts/image-policy.json`.
+3. **Pin every image as `repo:<exact version>@sha256:<digest>`**: the version the docs recommend (or the one you deploy), never `latest`/`stable`/`main` or a bare major (`:2`), and no `${VARS}` in `image:` (Renovate can't read them). Companions keep the upstream tag (`postgres:16-alpine@sha256:…`). Get the digest without pulling:
+   ```bash
+   go run ./cmd/image-digest <repo> <tag>
+   ```
+4. **Add a row to the table below** for each new image: stacks, kind (`review` / `batch` / `sequential` / `companion` / `db`), what the docs say, and the link you read.
+5. **Classify it in `renovate.json`**: add it to the weekly-batch or the review rule; add a `versioning` rule if its tags aren't plain semver (linuxserver `-lsN`, hotio `release-…`); add `prBodyNotes` with the upgrade rules and docs link if it's `review`; and add it under `sequential` in `scripts/image-policy.json` if the docs forbid skipping releases.
+   **Release notes source:** add the image under `"release_notes"` in `scripts/image-policy.json` (kinds in `cmd/release-notes`). Prefer the project's own upgrade or breaking-changes page over a generic changelog. Check it with `go run ./cmd/release-notes --base origin/main` after bumping the tag locally.
+6. **Back up before deploys** if it holds data that matters: add the stack to `scripts/pre-deploy-backup.sh` and to the ops request that sets Komodo's pre-deploy command ([docs/backups.md](backups.md#pre-deploy-backups)).
+7. Run `go run ./cmd/check-images` and `go run ./cmd/upstream-compose` locally; both must pass.
+
+### Updating an image by hand
+
+Same rules: read the release notes of every version in between, follow the docs' upgrade path (never skip a release line where the docs say so), keep companions matching the upstream compose for the new version, and update the row below if the rule changed.
+
+### Reviewing (vetting) a Renovate PR or dashboard entry
+
+The `release-notes` workflow comments the official upgrade notes of every release in between (also on the dashboard issue, before a PR exists); the PR body has the image's rule; PR-Agent summarises. Check each quoted change **against this repo**: the compose file, its env names in `example.env`, Traefik labels (ports), volumes, and the docs row. Say per update: safe / needs a change in the same PR (and make it) / needs a manual step (write it down) / wait. Merging deploys it (after deployment approval); the pre-deploy backup runs first for critical stacks.
 
 ## Rules
 
@@ -33,8 +55,8 @@ Kinds:
 | `ghcr.io/immich-app/postgres` | photos | companion | Use the image (with digest) from the release's `docker-compose.yml`. | [release compose](https://github.com/immich-app/immich/releases) |
 | `docker.io/redis` | photos | companion | Immich ≥ 2.x composes use `valkey/valkey:9@sha256:…` instead (see catch-up). | [release compose](https://github.com/immich-app/immich/releases) |
 | `ghcr.io/goauthentik/server` | security | sequential | Never skip a release line (each `YYYY.M`); back up the DB first; no downgrades; outposts on the same version. 2025.10 removed Redis. | [upgrade](https://docs.goauthentik.io/install-config/upgrade/) |
-| `postgres` | security, nextcloud, recipes, windmill, tfstate | companion (security, windmill) / db | authentik: the tag in its compose (`16-alpine`). Windmill: the tag in its release compose (`18`; 16 also supported until Nov 2028, but moving between them is a `pg_dumpall` + restore and a mount change). tfstate (Terraform's state backend): our own choice, `18.x-alpine`, minors through Renovate. Others: Postgres majors need dump/restore. | [authentik compose](https://github.com/goauthentik/authentik/blob/main/lifecycle/container/compose.yml), [windmill: upgrade to 18](https://www.windmill.dev/docs/advanced/self_host/postgres_18_upgrade) |
-| `redis` | security, zulip, nextcloud | companion (security, zulip) / batch | authentik and Zulip: the tag in their compose (`alpine`). Nextcloud: a cache, any supported version. | [docker-zulip compose](https://github.com/zulip/docker-zulip/blob/main/compose.yaml) |
+| `postgres` | security, nextcloud, recipes, windmill, tfstate, paperless | companion (security, windmill, paperless) / db | authentik: the tag in its compose (`16-alpine`). Windmill and Paperless-ngx: the tag in their release compose (`18`). tfstate (Terraform's state backend): our own choice, `18.x-alpine`, minors through Renovate. Others: Postgres majors need dump/restore. | [authentik compose](https://github.com/goauthentik/authentik/blob/main/lifecycle/container/compose.yml), [windmill: upgrade to 18](https://www.windmill.dev/docs/advanced/self_host/postgres_18_upgrade), [paperless db upgrades](https://docs.paperless-ngx.com/administration/#database-upgrades) |
+| `redis` | security, zulip, nextcloud, floppy | companion (security, zulip) / batch | authentik and Zulip: the tag in their compose (`alpine`). Nextcloud: a cache, any supported version. Floppy: its deployment docs use `redis:8-alpine` (Celery broker/cache), pinned to the exact `8.12.2-alpine` behind it. | [docker-zulip compose](https://github.com/zulip/docker-zulip/blob/main/compose.yaml) |
 | `vaultwarden/server` | security | review | Examples use `latest`; release notes flag client/config changes, so pin and read them. Back up `/data` first. | [wiki](https://github.com/dani-garcia/vaultwarden/wiki/Using-Docker-Compose) |
 | `ghcr.io/home-assistant/home-assistant` | haos | review | Docs use `stable`; monthly releases each have backward-incompatible changes, so pin `YYYY.M.x` and read them. | [install](https://www.home-assistant.io/installation/linux#docker-compose), [release notes](https://www.home-assistant.io/blog/categories/release-notes/) |
 | `eclipse-mosquitto` | haos | review | Major tag `2` in docs; pinned exact (`2.x.y-alpine`) because the haos stack is critical. | [Docker Hub](https://hub.docker.com/_/eclipse-mosquitto) |
@@ -61,6 +83,7 @@ Kinds:
 | `tecnativa/docker-socket-proxy` | traefik | batch | Versioned tags. | [README](https://github.com/Tecnativa/docker-socket-proxy) |
 | `crowdsecurity/crowdsec` | crowdsec | batch | Versioned tags. | [Docker Hub](https://hub.docker.com/r/crowdsecurity/crowdsec) |
 | `binwiederhier/ntfy` | ntfy | batch | Versioned tags. | [install](https://docs.ntfy.sh/install/) |
+| `ghcr.io/kiwix/kiwix-serve` | kiwix | batch | Versioned tags (kiwix-tools releases; `-N` suffixes are image rebuilds). Stateless, ZIMs read-only. | [docker README](https://github.com/kiwix/kiwix-tools/blob/main/docker/README.md) |
 | `devture/exim-relay` | smtp-relay | batch | Versioned tags `X.Y-rN-N`. | [Docker Hub](https://hub.docker.com/r/devture/exim-relay) |
 | `grafana/grafana-oss` | monitoring | batch | Versioned tags. | [docker](https://grafana.com/docs/grafana/latest/setup-grafana/installation/docker/) |
 | `prom/prometheus` | monitoring | batch | Versioned tags. | [install](https://prometheus.io/docs/prometheus/latest/installation/) |
@@ -68,6 +91,8 @@ Kinds:
 | `grafana/alloy` | monitoring | batch | Versioned tags. | [docker](https://grafana.com/docs/alloy/latest/set-up/install/docker/) |
 | `hashicorp/terraform` | tfstate (drift) | batch | Versioned tags (`X.Y.Z`); the official image is Alpine + git. Keep it at or above the Terraform you run from WSL: an older binary refuses state written by a newer one (the drift check then alerts "check failed"). | [docker](https://hub.docker.com/r/hashicorp/terraform), [releases](https://github.com/hashicorp/terraform/releases) |
 | `prompve/prometheus-pve-exporter` | monitoring | batch | Versioned tags `X.Y.Z`. | [README](https://github.com/prometheus-pve/prometheus-pve-exporter) |
+| `ghcr.io/druggeri/nut_exporter` | monitoring | batch | Versioned tags `X.Y.Z` on ghcr.io; pinned exact. | [README](https://github.com/DRuggeri/nut_exporter) |
+| `grafana/mcp-grafana` | agents box (`ops/agents/mcp-grafana`) | batch | Versioned tags `X.Y.Z` (also `-alpine`); docs use `latest`, pinned exact. Releases are frequent. | [README](https://github.com/grafana/mcp-grafana) |
 | `louislam/uptime-kuma` | monitoring | batch | Major tag `2` in docs; pinned exact. | [README](https://github.com/louislam/uptime-kuma) |
 | `bugattiguy527/termix` | dev | batch | Tags `X.Y.Z` (older `release-X.Y.Z`). | [README](https://github.com/Termix-SSH/Termix) |
 | `ghcr.io/moghtech/komodo-core` | komodo | review | Upstream compose uses major tag `2`; Core and Periphery on the same version (grouped PR). Not a Komodo stack: deploy by hand (below). | [setup](https://komo.do/docs/setup/mongo) |
@@ -82,11 +107,17 @@ Kinds:
 | `ghcr.io/karakeep-app/karakeep` | karakeep | review | Docs' compose uses `KARAKEEP_VERSION=release`; they say to pin a version to control upgrades (`X.Y.Z` tags). DB migrations run at startup, no downgrade: back up `/data` first (Komodo pre-deploy does). Read the release notes for config changes. | [docker install](https://docs.karakeep.app/installation/docker), [releases](https://github.com/karakeep-app/karakeep/releases) |
 | `ghcr.io/karakeep-app/karakeep-chrome` | karakeep | companion (review) | Karakeep's own Chrome image; its compose uses `:release`, so we run that tag. `:release` moves with Karakeep releases, so a digest update is a new version: it comes in the reviewed **Karakeep** group PR, never the weekly batch. Replaces `alpine-chrome` (migration guide). | [chrome image migration](https://docs.karakeep.app/administration/chrome-image-migration) |
 | `getmeili/meilisearch` | karakeep | companion | The tag in Karakeep's compose for the version we run (`v1.55.0` at 0.35.0). A Meilisearch version change needs a one-time index upgrade (Karakeep's Meilisearch upgrade guide), so it only moves with Karakeep's compose. | [meilisearch upgrade](https://docs.karakeep.app/administration/meilisearch-upgrade) |
+| `ghcr.io/dannyvfilms/floppy` | floppy | review | Docs' compose uses `latest` (`latest-bundled` embeds Postgres/Valkey; not used); versioned calver tags `YY.MM.DD` are published. Single maintainer; migrations run at startup and may not be reversible: back up `/floppy/db` first (Komodo pre-deploy does). | [deployment](https://github.com/dannyvfilms/Floppy/blob/latest/docs/deployment.md), [releases](https://github.com/dannyvfilms/Floppy/releases) |
 | `ghcr.io/renovatebot/renovate` | renovate | batch | Semver tags; docs run the default (not `-full`) image, which installs tools at runtime. Minors and patches weekly; majors as their own PR. | [running Renovate](https://docs.renovatebot.com/getting-started/running/) |
 | `pragent/pr-agent` | pr-agent | batch | Tags `X.Y.Z-<target>`; this stack runs the `-gitea_app` target (Forgejo 17 needs 0.49.0+). Keep its settings in step with `.github/workflows/pr-agent.yml`. Stateless. | [Gitea install](https://docs.pr-agent.ai/installation/gitea/) |
 | `alpine` | pre-deploy backups (`scripts/pre-deploy-backup.sh`) | batch | Helper for tar; any current release. | [Docker Hub](https://hub.docker.com/_/alpine) |
+| `oven/bun` | open-webui (llm-wake) | batch | Exact `X.Y.Z-alpine` tag; runs `wake-proxy.ts` directly, no packages or build. | [Docker Hub](https://hub.docker.com/r/oven/bun) |
 | `ghcr.io/rustic-rs/rustic` | offsite-backup (Dockerfile, binary copied into the rclone image) | review | Pin `vX.Y.Z` (the image is `FROM scratch`, just `/rustic`). 0.x: minor releases carry breaking changes (prune/chunker/options in 0.12), listed per version on the breaking-changes page; read it and check `docker-compose/offsite-backup/rustic/rustic.toml` against it. Repository format stays compatible with restic. | [installation](https://rustic.cli.rs/docs/installation.html), [breaking changes](https://rustic.cli.rs/docs/breaking_changes.html) |
 | `rclone/rclone` | offsite-backup (Dockerfile) | batch | Official image, semver tags `X.Y.Z` (docs show `latest`); pinned exact. Config and remotes are backward compatible; read the changelog for backend changes (Drive, OneDrive). | [install: Docker](https://rclone.org/install/#docker), [changelog](https://rclone.org/changelog/) |
+| `ghcr.io/paperless-ngx/paperless-ngx` | paperless | review | Docs' compose uses `:latest`; pin exact `X.Y.Z` tags, read release notes for breaking changes, back up Postgres before upgrading (Komodo pre-deploy does). Exports are tied to the version that made them; DB migrations run at startup. | [setup](https://docs.paperless-ngx.com/setup/#docker), [releases](https://github.com/paperless-ngx/paperless-ngx/releases) |
+| `valkey/valkey` | paperless | companion | The tag in Paperless-ngx's compose for the version we run (`9-alpine` at 3.6.1). Ephemeral Celery broker/cache. | [compose](https://github.com/paperless-ngx/paperless-ngx/blob/main/docker/compose/docker-compose.postgres-tika.yml) |
+| `gotenberg/gotenberg` | paperless | companion | The tag in Paperless-ngx's compose for the version we run (`8.38` at 3.6.1). Stateless Office/email to PDF converter. | [compose](https://github.com/paperless-ngx/paperless-ngx/blob/main/docker/compose/docker-compose.postgres-tika.yml) |
+| `apache/tika` | paperless | companion | The tag in Paperless-ngx's compose for the version we run (`3.3.1.0` at 3.6.1). Stateless Office text extractor. | [compose](https://github.com/paperless-ngx/paperless-ngx/blob/main/docker/compose/docker-compose.postgres-tika.yml) |
 
 ## Catch-up (state on 2026-10-24)
 

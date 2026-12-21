@@ -39,6 +39,10 @@ for pair in "192.168.1.248 $TECHNITIUM_TOWER_TOKEN" "192.168.1.224 $TECHNITIUM_P
 done
 ```
 
+A local `*.$DOMAIN` name is different: create a Primary zone named after the host on both instances
+(`/api/zones/create?zone=<name>.$DOMAIN&type=Primary`, then the A record in that zone), never only an A
+record in the `$DOMAIN` Forwarder zone. See docs/networking.md › Split-DNS names.
+
 ## Reviewing (owner)
 
 Read it like code that runs as root. In particular, check that it doesn't print or send a

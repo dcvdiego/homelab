@@ -4,7 +4,11 @@ services:
     container_name: loki
     image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
     volumes:
-      - /docker/grafana-monitoring/loki:/etc/loki
+      - /docker/grafana-monitoring/loki:/etc/loki  # data: chunks, index, WAL
+      # Config and log-signal rules from git, not a copy on the host (until 2026-12-17 the config was a
+      # hand-kept copy in the data dir, identical to config/loki-config.yml)
+      - ./config/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - ./config/loki-rules:/etc/loki-rules:ro
     ports:
       - "3100:3100"
     restart: unless-stopped
@@ -45,6 +49,7 @@ services:
     image: grafana/grafana-oss:12.0.2@sha256:b5b59bfc7561634c2d7b136c4543d702ebcc94a3da477f21ff26f89ffd4214fa
     environment:
       - GF_SERVER_ROOT_URL=https://grafana.${DOMAIN}
+      - GRAFANA_NTFY_TOKEN=${GRAFANA_NTFY_TOKEN:-}   # alert contact point (grafana/provisioning/alerting)
     mem_limit: 384m
     volumes:
       - /docker/grafana-monitoring/grafana:/var/lib/grafana
@@ -98,6 +103,20 @@ services:
       - PVE_TOKEN_NAME=exporter
       - PVE_TOKEN_VALUE_FILE=/run/pve/token  # root-owned dir, file owned by the image's uid 101, mode 400
       - PVE_VERIFY_SSL=false  # pvehost's self-signed certificate; LAN only
+
+  # UPS (APC Smart-UPS C 1000 on pvehost's USB) for Prometheus: reads NUT's upsd on pvehost:3493.
+  # NUT serves values without a login, so there is no credential here. Prometheus scrapes it at
+  # /ups_metrics?ups=apc (config/prometheus.yml, job nut). Only the variables this UPS reports and the
+  # alerts and dashboard use; over USB it has no input voltage or load.
+  nut-exporter:
+    container_name: nut-exporter
+    image: ghcr.io/druggeri/nut_exporter:3.3.0@sha256:276460d141c732772f8b1fcd785a7de272473e6d39fd85c32b163efc2999cb9a
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      - NUT_EXPORTER_SERVER=192.168.1.148
+    command:
+      - --nut.vars_enable=battery.charge,battery.charge.low,battery.runtime,battery.runtime.low,battery.voltage,battery.voltage.nominal,ups.status
 
   uptime-kuma:
     image: louislam/uptime-kuma:2.5.12@sha256:8e4b6bef96417ec98a35dc103c99cc64fc229a01e584e56d95d9004d2003c02a

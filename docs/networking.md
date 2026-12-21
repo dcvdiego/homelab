@@ -58,12 +58,20 @@ there; only `*.ts.net` is answered by Tailscale itself. So if docker-prod is off
 Technitium on it is down, tailnet devices can reach tailnet hosts but **no public names resolve**
 (the symptom is "Tailscale on = no internet", while Collie/herdr over MagicDNS still load).
 
-### Split-DNS records are A-only
+### Split-DNS names are per-host Primary zones
 
-Local overrides such as `frigate.`, `zigbee2mqtt.`, `status.$DOMAIN → 192.168.1.224` are A
-records. AAAA queries fall through the forwarder to Cloudflare, so IPv6-preferring clients still go
-out through Cloudflare (and Cloudflare Access) for those names. Scripts that must hit Traefik
-locally force IPv4 (`curl -4`; the Kuma script patches `getaddrinfo`).
+Every local `*.$DOMAIN` name (`karakeep.`, `windmill.`, `status.` ...) has **its own Primary zone** on
+both Technitium instances, holding one A record → `192.168.1.224` (Traefik). A Primary zone is
+authoritative for every type, so AAAA and HTTPS (type 65) get an empty answer.
+
+Don't add a local name as an A record inside the `$DOMAIN` Forwarder zone alone: Technitium answers A
+from it but **forwards every other type**, so AAAA and the HTTPS record come back from Cloudflare.
+IPv6 phones, and Chrome (which connects to the HTTPS record's `ipv4hint` addresses), then go out
+through Cloudflare Access instead of Traefik. That broke the Karakeep Android app over the tailnet
+until 2026-12-16 (`ops/requests/2026-12-16-split-dns-host-zones.sh` moved every name over; rerun its
+code for a new name). The old Forwarder-zone A records are still there but no longer answer.
+
+Check a name: `dig AAAA <name>.$DOMAIN @192.168.1.224` and `dig HTTPS ...` must return nothing.
 
 ### Failure modes and monitoring
 
@@ -78,6 +86,12 @@ Fixed by:
 - `/etc/systemd/resolved.conf.d/no-stub-listener.conf` on docker-prod (`DNSStubListener=no`). Keep
   it: removing it re-breaks Technitium on the next restart.
 - Re-authenticating docker-prod in Tailscale and starting the container.
+
+**systemd-resolved is disabled on docker-prod** (2026-12-20,
+`ops/requests/2026-12-20-docker-prod-resolved-off.sh`). Tailscale restarts it on every network change,
+and Docker's bridges at boot cause more restarts than systemd allows, so it failed at each boot. Nothing
+uses it: `/etc/resolv.conf` points at Tailscale (`100.100.100.100`), or at `1.1.1.1` when Tailscale is
+stopped. Keep `no-stub-listener.conf` all the same, in case it is ever turned back on.
 
 Monitoring (Uptime Kuma, group **DNS**, from `scripts/uptime-kuma-monitors.py` in the private repo):
 

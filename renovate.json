@@ -27,7 +27,7 @@
     {
       "customType": "regex",
       "description": "Images referenced from scripts, marked with a '# renovate: image' comment on the same line",
-      "managerFilePatterns": ["/^scripts/.+\\.sh$/"],
+      "managerFilePatterns": ["/^scripts/.+\\.sh$/", "/^ops/agents/[^/]+$/"],
       "matchStrings": ["(?<depName>[a-z0-9./-]+):(?<currentValue>[^@\\s\"']+)@(?<currentDigest>sha256:[a-f0-9]{64})\\S*\\s+# renovate: image"],
       "datasourceTemplate": "docker"
     }
@@ -39,7 +39,10 @@
         "crowdsecurity/crowdsec",
         "tecnativa/docker-socket-proxy",
         "binwiederhier/ntfy",
+        "ghcr.io/kiwix/kiwix-serve",
         "prompve/prometheus-pve-exporter",
+        "ghcr.io/druggeri/nut_exporter",
+        "grafana/mcp-grafana",
         "grafana/alloy",
         "prom/prometheus",
         "grafana/loki",
@@ -50,6 +53,7 @@
         "bugattiguy527/termix",
         "devture/exim-relay",
         "alpine",
+        "oven/bun",
         "rclone/rclone",
         "ghcr.io/actions/actions-runner",
         "data.forgejo.org/forgejo/runner",
@@ -58,7 +62,10 @@
         "pragent/pr-agent",
         "/^(docker\\.io/(library/)?)?(postgres|redis|mariadb|couchdb|influxdb|memcached|rabbitmq)$/",
         "zulip/zulip-postgresql",
-        "getmeili/meilisearch"
+        "getmeili/meilisearch",
+        "valkey/valkey",
+        "gotenberg/gotenberg",
+        "apache/tika"
       ],
       "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
       "groupName": "weekly batch (non-critical images)",
@@ -94,7 +101,9 @@
         "ghcr.io/windmill-labs/windmill",
         "ghcr.io/windmill-labs/windmill-extra",
         "ghcr.io/rustic-rs/rustic",
-        "ghcr.io/karakeep-app/karakeep"
+        "ghcr.io/karakeep-app/karakeep",
+        "ghcr.io/paperless-ngx/paperless-ngx",
+        "ghcr.io/dannyvfilms/floppy"
       ],
       "addLabels": ["review"]
     },
@@ -111,8 +120,8 @@
     },
     {
       "description": "Companions that follow the app's own compose file: only same-tag rebuilds (digest) from Renovate; tag changes come from cmd/upstream-compose --fix on the app's update PR.",
-      "matchFileNames": ["docker-compose/security/docker-compose.yml", "docker-compose/zulip/docker-compose.yml", "docker-compose/windmill/docker-compose.yml", "docker-compose/karakeep/docker-compose.yml"],
-      "matchPackageNames": ["/^(docker\\.io/(library/)?)?(postgres|redis|memcached|rabbitmq)$/", "zulip/zulip-postgresql", "getmeili/meilisearch"],
+      "matchFileNames": ["docker-compose/security/docker-compose.yml", "docker-compose/zulip/docker-compose.yml", "docker-compose/windmill/docker-compose.yml", "docker-compose/karakeep/docker-compose.yml", "docker-compose/paperless/docker-compose.yml"],
+      "matchPackageNames": ["/^(docker\\.io/(library/)?)?(postgres|redis|memcached|rabbitmq)$/", "zulip/zulip-postgresql", "getmeili/meilisearch", "valkey/valkey", "gotenberg/gotenberg", "apache/tika"],
       "matchUpdateTypes": ["major", "minor", "patch"],
       "enabled": false
     },
@@ -209,6 +218,16 @@
       "prBodyNotes": ["**Karakeep**: read the release notes for config changes; `/data` (SQLite + assets) is backed up by the Komodo pre-deploy. Chrome and Meilisearch follow the release's docker/docker-compose.yml (CI syncs them); a Meilisearch version change needs the one-time index upgrade (https://docs.karakeep.app/administration/meilisearch-upgrade)."]
     },
     {
+      "matchPackageNames": ["ghcr.io/dannyvfilms/floppy"],
+      "sourceUrl": "https://github.com/dannyvfilms/Floppy",
+      "prBodyNotes": ["**Floppy**: single maintainer; migrations run at startup and may not be reversible, so read the notes of every release in between. `/docker/floppy/db` (SQLite) is backed up by the Komodo pre-deploy. Never rotate `FLOPPY_SECRET` (it encrypts saved integration credentials). Docs: https://github.com/dannyvfilms/Floppy/blob/latest/docs/deployment.md"]
+    },
+    {
+      "matchPackageNames": ["ghcr.io/paperless-ngx/paperless-ngx"],
+      "sourceUrl": "https://github.com/paperless-ngx/paperless-ngx",
+      "prBodyNotes": ["**Paperless-ngx**: read the release notes for breaking changes and removed env vars; Postgres is backed up by the Komodo pre-deploy (`pg_dumpall`). Valkey, Postgres, Gotenberg and Tika follow the release's `docker/compose/docker-compose.postgres-tika.yml` (CI syncs them). Docs: https://docs.paperless-ngx.com/administration/"]
+    },
+    {
       "matchPackageNames": ["ghcr.io/rustic-rs/rustic"],
       "sourceUrl": "https://github.com/rustic-rs/rustic",
       "prBodyNotes": ["**rustic** (off-site backups): 0.x minors can change options and defaults. Read https://rustic.cli.rs/docs/breaking_changes.html for every version in between and check docker-compose/offsite-backup/rustic/rustic.toml and bin/backup.sh against it. After merging, run a backup by hand (`docker exec offsite-backup /opt/offsite/backup.sh`) or check the next night's Uptime Kuma push."]
@@ -236,6 +255,8 @@
       "prBodyNotes": ["**Termix**: 26.x needs a 2.9 install that has started once: go 1.x → 2.9.x (merge, let it start) → 26.x, never straight to 26."]
     },
     {"matchPackageNames": ["prompve/prometheus-pve-exporter"], "sourceUrl": "https://github.com/prometheus-pve/prometheus-pve-exporter"},
+    {"matchPackageNames": ["ghcr.io/druggeri/nut_exporter"], "sourceUrl": "https://github.com/DRuggeri/nut_exporter"},
+    {"matchPackageNames": ["grafana/mcp-grafana"], "sourceUrl": "https://github.com/grafana/mcp-grafana"},
     {"matchPackageNames": ["grafana/loki"], "sourceUrl": "https://github.com/grafana/loki"},
     {"matchPackageNames": ["nextcloud"], "sourceUrl": "https://github.com/nextcloud/server"},
     {"matchPackageNames": ["couchdb"], "sourceUrl": "https://github.com/apache/couchdb"},

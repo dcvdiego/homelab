@@ -1,0 +1,141 @@
+# paperless: document management system (OCR, full-text search, Office/email parsing),
+# https://docs.paperless-ngx.com.
+# Deploy on docker-prod. UI https://paperless.${DOMAIN}: on LAN/tailnet straight to Traefik
+# (Technitium split DNS); from outside through the *.$DOMAIN tunnel wildcard behind Cloudflare Access
+# (router named "-access" for CrowdSec's whitelist). Mobile apps work on LAN/tailnet.
+#
+# Follows the project's postgres+tika compose for the version pinned below:
+#   https://github.com/paperless-ngx/paperless-ngx/blob/v3.6.1/docker/compose/docker-compose.postgres-tika.yml
+# Service names match upstream (cmd/upstream-compose maps them). Changes from upstream:
+# - Persistent data (db, data, media, export, consume) on host paths under /docker/paperless so they
+#   are covered by vzdump/PBS, off-site rustic backups, nightly DB dumps and pre-deploy backups.
+#   Valkey (broker) stays on a named volume (ephemeral Celery queue/cache).
+# - Env inline here plus the Komodo stack env for secrets, instead of docker-compose.env.
+# - Internal services (db, broker, gotenberg, tika) addressed by container_name because webserver is
+#   also on network_default (where bare "db"/"broker" could resolve to another stack).
+# - No published port: Traefik only.
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "20m"
+    max-file: "5"
+    compress: "true"
+
+services:
+  broker:
+    image: valkey/valkey:9-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+    container_name: paperless-broker
+    restart: unless-stopped
+    mem_limit: 256m
+    networks:
+      - backend
+    volumes:
+      - redisdata:/data
+    logging: *default-logging
+
+  db:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    container_name: paperless-db
+    restart: unless-stopped
+    mem_limit: 512m
+    networks:
+      - backend
+    volumes:
+      # Postgres 18+ keeps the cluster in /var/lib/postgresql/18/docker: mount the parent.
+      # Host dir must be owned by 999:999 (the image's postgres user).
+      - /docker/paperless/db:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${PAPERLESS_DBPASS:?set in the Komodo stack env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperless -d paperless"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    logging: *default-logging
+
+  webserver:
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.1@sha256:8e9c6b70613bedf4c5c9cfaf651a75707261c8d6e83f43efbe7e21bd207e6056
+    container_name: paperless-webserver
+    restart: unless-stopped
+    mem_limit: 2g
+    networks:
+      - backend
+      - document-processing
+      - network_default
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_started
+      gotenberg:
+        condition: service_started
+      tika:
+        condition: service_started
+    volumes:
+      - /docker/paperless/data:/usr/src/paperless/data
+      - /docker/paperless/media:/usr/src/paperless/media
+      - /docker/paperless/export:/usr/src/paperless/export
+      - /docker/paperless/consume:/usr/src/paperless/consume
+    environment:
+      USERMAP_UID: 1000
+      USERMAP_GID: 1000
+      PAPERLESS_URL: https://paperless.${DOMAIN:?set in the Komodo stack env}
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?set in the Komodo stack env}
+      PAPERLESS_TIME_ZONE: Europe/London
+      PAPERLESS_OCR_LANGUAGE: eng
+      PAPERLESS_REDIS: redis://paperless-broker:6379
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: paperless-db
+      PAPERLESS_DBNAME: paperless
+      PAPERLESS_DBUSER: paperless
+      PAPERLESS_DBPASS: ${PAPERLESS_DBPASS:?set in the Komodo stack env}
+      PAPERLESS_TIKA_ENABLED: 1
+      PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://paperless-gotenberg:3000
+      PAPERLESS_TIKA_ENDPOINT: http://paperless-tika:9998
+    labels:
+      - "traefik.enable=true"
+      # "-access": behind Cloudflare Access (CrowdSec whitelist, docker-compose/crowdsec)
+      - "traefik.http.routers.paperless-access.rule=Host(`paperless.${DOMAIN}`)"
+      - "traefik.http.routers.paperless-access.entrypoints=websecure"
+      - "traefik.http.routers.paperless-access.service=paperless"
+      - "traefik.http.services.paperless.loadbalancer.server.port=8000"
+      # Explicit because webserver is on three networks
+      - "traefik.docker.network=network_default"
+    logging: *default-logging
+
+  gotenberg:
+    image: gotenberg/gotenberg:8.38@sha256:aa552cc115db488e0f0bcb07446aac13071ad51505b642c84bb894500907b42b
+    container_name: paperless-gotenberg
+    restart: unless-stopped
+    mem_limit: 1g
+    networks:
+      - document-processing
+    # Upstream: convert .eml files without allowing external content (tracking pixels, JS)
+    command:
+      - "gotenberg"
+      - "--chromium-disable-javascript=true"
+      - "--chromium-allow-list=^file:///tmp/.*"
+    logging: *default-logging
+
+  tika:
+    image: apache/tika:3.3.1.0@sha256:90b7fa1dc018434075fce9e1d9b88b1e3d0ea6979d0cf86e116c79a8073ae973
+    container_name: paperless-tika
+    restart: unless-stopped
+    mem_limit: 1g
+    networks:
+      - document-processing
+    logging: *default-logging
+
+networks:
+  backend: {}
+  document-processing:
+    internal: true
+  network_default:
+    name: network_default
+    external: true
+
+volumes:
+  redisdata:

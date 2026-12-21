@@ -88,6 +88,7 @@ ntfy runs on docker-prod (`docker-compose/ntfy`), topic `homelab`, `auth-default
 | Proxmox (target `ntfy`, matcher `ntfy-all`: everything) | `proxmox`, write-only token | `/etc/hosts` on pvehost pins `ntfy.$DOMAIN` → 192.168.1.224 (Traefik), skipping Cloudflare Access |
 | PBS (target `ntfy`, matcher `ntfy-all`: everything but successful prunes) | `pbs`, write-only token | same `/etc/hosts` pin inside CT 105 |
 | Terraform drift check (`tfstate-drift` on docker-prod) | `tfstate-drift`, write-only token | `http://ntfy` over `network_default` (docs/terraform.md) |
+| Grafana alerts (memory near limit, OOM kills) | `grafana`, write-only token | `http://ntfy/homelab?template=grafana` over `network_default` (docs/monitoring.md) |
 | Phone (Android app) | `diego` (admin) | Cloudflare Access app `ntfy.$DOMAIN` with a **Service Auth** policy and service token `ntfy-android` (custom headers in the app) |
 
 - Webhook headers, body and secret values are **base64** in both `pvesh` and `proxmox-backup-manager`.
@@ -136,6 +137,7 @@ before `compose up`), so nothing is upgraded without a copy.
 | forgejo | `/docker/forgejo/data` (SQLite DB, repos, `app.ini`; without tmp, log). Offsite copy of `homelab-private`: the push mirror to a private GitHub repo (docs/forgejo-split.md) | forgejo |
 | notes | `mariadb-dump` of `notes-db-1` (Vikunja); `/docker/vikunja/files` (attachments, avatars) | notes-vikunja-1 |
 | karakeep | `/docker/karakeep/data` (SQLite DB, assets). Meilisearch is a rebuildable index, not copied | karakeep-web |
+| floppy | `/docker/floppy/db` (SQLite DB). Floppy's own snapshots and Redis are not copied | floppy |
 
 - Where: `/etc/komodo/pre-deploy-backups/<stack>/<timestamp>/` on the Docker host, newest 3 per stack.
   The host rootfs is in the vzdump jobs, so they reach PBS too. Sizes today: a few MB to ~900 MB

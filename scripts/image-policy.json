@@ -92,6 +92,22 @@
         "chrome": "chrome",
         "meilisearch": "meilisearch"
       }
+    },
+    "paperless": {
+      "docs": "https://docs.paperless-ngx.com/setup/#docker",
+      "app": {
+        "service": "webserver",
+        "image": "ghcr.io/paperless-ngx/paperless-ngx"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/v{version}/docker/compose/docker-compose.postgres-tika.yml"
+      ],
+      "companions": {
+        "broker": "broker",
+        "db": "db",
+        "gotenberg": "gotenberg",
+        "tika": "tika"
+      }
     }
   },
   "sequential": {
@@ -110,7 +126,7 @@
     }
   },
   "release_notes": {
-    "_comment": "Where each image's official release notes are, for cmd/release-notes (upgrade notes on the Renovate dashboard and PRs). Every image needs an entry (scripts/check-images.py); kinds are in the script's docstring. Prefer the project's own upgrade/breaking-changes page over a generic changelog.",
+    "_comment": "Where each image's official release notes are, for cmd/release-notes (upgrade notes on the Renovate dashboard and PRs). Every image needs an entry (cmd/check-images); kinds are in the script's docstring. Prefer the project's own upgrade/breaking-changes page over a generic changelog.",
     "ghcr.io/immich-app/immich-server": {
       "github": "immich-app/immich"
     },
@@ -232,6 +248,12 @@
     "prompve/prometheus-pve-exporter": {
       "github": "prometheus-pve/prometheus-pve-exporter"
     },
+    "ghcr.io/druggeri/nut_exporter": {
+      "github": "DRuggeri/nut_exporter"
+    },
+    "grafana/mcp-grafana": {
+      "github": "grafana/mcp-grafana"
+    },
     "grafana/loki": [
       {
         "changelog": "https://raw.githubusercontent.com/grafana/loki/main/docs/sources/setup/upgrade/_index.md",
@@ -263,6 +285,9 @@
     },
     "binwiederhier/ntfy": {
       "github": "binwiederhier/ntfy"
+    },
+    "ghcr.io/kiwix/kiwix-serve": {
+      "github": "kiwix/kiwix-tools"
     },
     "devture/exim-relay": {
       "link": "https://github.com/devture/exim-relay/blob/main/CHANGELOG.md"
@@ -298,6 +323,9 @@
     "postgres": {
       "link": "https://www.postgresql.org/docs/release/"
     },
+    "ghcr.io/dannyvfilms/floppy": {
+      "github": "dannyvfilms/Floppy"
+    },
     "redis": {
       "github": "redis/redis"
     },
@@ -312,6 +340,10 @@
     },
     "memcached": {
       "link": "https://github.com/memcached/memcached/wiki/ReleaseNotes"
+    },
+    "oven/bun": {
+      "github": "oven-sh/bun",
+      "tag_prefix": "bun-v"
     },
     "alpine": {
       "link": "https://alpinelinux.org/releases/"
@@ -341,6 +373,18 @@
     },
     "getmeili/meilisearch": {
       "link": "https://docs.karakeep.app/administration/meilisearch-upgrade"
+    },
+    "ghcr.io/paperless-ngx/paperless-ngx": {
+      "github": "paperless-ngx/paperless-ngx"
+    },
+    "valkey/valkey": {
+      "github": "valkey-io/valkey"
+    },
+    "gotenberg/gotenberg": {
+      "github": "gotenberg/gotenberg"
+    },
+    "apache/tika": {
+      "link": "https://tika.apache.org/download.html"
     }
   }
 }

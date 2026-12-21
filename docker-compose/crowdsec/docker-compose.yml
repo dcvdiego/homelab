@@ -20,6 +20,8 @@ services:
       - ./immich-whitelist.yaml:/etc/crowdsec/parsers/s02-enrich/immich-whitelist.yaml:ro
       # Routers only Cloudflare Access-authenticated users can reach (see the file)
       - ./access-protected-whitelist.yaml:/etc/crowdsec/parsers/s02-enrich/access-protected-whitelist.yaml:ro
+      # 403s from the bouncer itself, so a ban can't renew itself (see the file)
+      - ./blocked-403-whitelist.yaml:/etc/crowdsec/parsers/s02-enrich/blocked-403-whitelist.yaml:ro
       # Repo-managed: stock v1.7.7 profiles + ntfy notification on every ban
       - ./profiles.yaml:/etc/crowdsec/profiles.yaml:ro
       - ./ntfy-notification.yaml:/etc/crowdsec/notifications/http.yaml:ro
