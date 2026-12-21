@@ -18,7 +18,7 @@ Do ALL of these in order:
    - `<service>.homelab.lan` A record → `192.168.1.224`
    - If the service needs local split-DNS for `<subdomain>.$DOMAIN`, create a per-host Primary zone (not a Forwarder-zone A record): see [docs/networking.md](networking.md#split-dns-names-are-per-host-primary-zones).
 
-Steps 7–8 apply to every new service. Do them in one ops request (the DNS calls and `CreateStack` all run on the runner), not as steps for the owner.
+Step 7 applies to every new stack, step 8 to every service with a hostname. Do them in one ops request (the DNS calls and `CreateStack` all run on the runner), not as steps for the owner.
 
 ## Auth strategy by client type
 
