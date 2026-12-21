@@ -18,6 +18,7 @@ Names below match the seed config; the live config may use others, so read it fi
 | `wifi_cam2` | E1 Pro (WiFi), `FRIGATE_WIFI2_IP` | H.264 2880×1616, RTSP | H.264 896×512, RTSP | **Frigate**, 24/7, 7 days continuous |
 
 - **E1 Pros:** login in `FRIGATE_WIFI_*` in `.env`. I-frame interval set to 1× on both streams via API `SetEnc` (`gop: 1`). `http-flv` hangs on this firmware, so they use RTSP. Reolink locks accounts after about 5 failed logins — never guess passwords.
+- **E1 Pro addresses** are fixed in the Komodo stack env (`FRIGATE_WIFI1_IP`, `FRIGATE_WIFI2_IP`), so each camera needs a DHCP reservation in UniFi (per MAC: wired and WiFi differ). When one moves, Frigate retries the old address forever and "Frigate camera has no frames" fires: `ops/requests/2026-12-21-frigate-wifi2-address.sh` shows the fix.
 - **NVR cameras:** keep their default I-frame intervals (main 2×, sub 4×); the NVR records them, so they were deliberately left alone.
 - **NVR** at `FRIGATE_NVR_IP` (credentials in `FRIGATE_NVR_*` in `.env`): RTSP and RTMP (`http-flv`) must be enabled on it for Frigate. The NVR returns EOF for `http-flv` on the ≥6MP cameras → those use RTSP for both streams (matches the docs' Reolink table).
 - **NVR HTTP API:** `https://$FRIGATE_NVR_IP/api.cgi?cmd=...`. Its `Search` doesn't return file names on this firmware; use `NvrDownload` (time range → `fileList`), then `cgi-bin/api.cgi?cmd=Download&source=<fileName>` (~0.8 MB/s).
