@@ -14,6 +14,7 @@ There is no `.env`, API token, or host SSH key on the agents box by design — d
 | Grafana (dashboards, alert states, PromQL/LogQL) | MCP server `grafana` (`ops/agents/mcp-grafana`, Viewer token, read-only) |
 | Read-only shell | `ssh pve-ro`, `ssh docker-prod-ro`, `ssh docker-tower-ro` (`ai-agent`: journals, `/var/log`, `sudo pct list/config/status`, `sudo pvesm status`, `sudo docker ps/logs/top/stats/images/compose ls`) |
 | Unattended change (owner away) | Open a PR (workflow below) |
+| Anything needing a write key you don't have: create a Komodo stack, set stack env, Cloudflare/Technitium records, root on a host | An **ops request** in that PR ([ops/requests/README.md](ops/requests/README.md)): the runner holds the keys and runs it after the owner approves. Don't hand the owner a manual UI step that a request can do |
 | Live change (owner watching) | `ssh pve-root` — root on `pvehost`, requires phone approval |
 
 ### PR Workflow (owner away)
