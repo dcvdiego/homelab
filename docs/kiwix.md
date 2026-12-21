@@ -49,8 +49,9 @@ Wikipedia flavour per language (maxi = images, nopic = text ~40% of the size, mi
 3. Check that `https://kiwix.$DOMAIN` from outside (phone on mobile data, Tailscale off) lands on the
    Cloudflare Access login. The `*.$DOMAIN` Access app covers it (checked 2026-12-18, before the first
    deploy), so there is no per-host app to create.
-4. Komodo: new Stack `kiwix`, repo `dcvdiego/homelab`, run directory `docker-compose/kiwix`, server
-   `docker-prod`, env `DOMAIN=<the domain>`. Deploy.
+4. Komodo: stack `kiwix` (repo `dcvdiego/homelab`, run directory `docker-compose/kiwix`, server
+   `docker-prod`, env `DOMAIN`), created and deployed by `ops/requests/2026-12-20-kiwix-stack.sh`,
+   which also checks the Traefik and public (Cloudflare Access) routes.
 5. Technitium, on both instances: a **Primary zone** named `kiwix.$DOMAIN` with one A record →
    192.168.1.224. Not an A record in the `$DOMAIN` Forwarder zone: that sends IPv6 and Chrome clients
    out through Access ([networking.md](networking.md#split-dns-names-are-per-host-primary-zones)).
