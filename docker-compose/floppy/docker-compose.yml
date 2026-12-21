@@ -1,0 +1,89 @@
+# floppy: self-hosted media and game tracker / diary (movies, TV, anime, books, games, music), a fork
+# of Yamtrack: https://github.com/dannyvfilms/Floppy. Deploy on docker-prod. UI https://floppy.${DOMAIN}:
+# on LAN/tailnet straight to Traefik (Technitium split DNS); from outside through the *.$DOMAIN tunnel
+# wildcard behind Cloudflare Access (the router is named "-access" for CrowdSec's whitelist).
+#
+# Follows the "Docker Compose (recommended)" example in the project's deployment docs for 26.12.10:
+#   https://github.com/dannyvfilms/Floppy/blob/latest/docs/deployment.md
+# Changes from upstream (docs/floppy.md):
+# - Data on host paths under /docker/floppy (vzdump/PBS, off-site, pre-deploy backups) instead of
+#   named volumes; secrets from the Komodo stack env.
+# - Redis renamed floppy-redis and only on the stack's own network.
+# - No published port: Traefik only. The optional mDNS discovery sidecar is left out.
+# - Signups closed: the ops request creates the owner account with manage.py instead.
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "20m"
+    max-file: "5"
+    compress: "true"
+
+services:
+  floppy:
+    image: ghcr.io/dannyvfilms/floppy:26.12.10@sha256:df04ef1417a176eb86ff3a0e5c875c4fe167f997003c1772fd9073a19e84255e
+    container_name: floppy
+    restart: unless-stopped
+    stop_grace_period: 150s # upstream: lets Celery tasks finish on stop
+    mem_limit: 1g # ~490 MiB idle (gunicorn, nginx, two Celery workers); imports spike
+    depends_on:
+      floppy-redis:
+        condition: service_healthy
+    environment:
+      # Signs sessions and encrypts saved integration credentials (Trakt, Plex, ...): never rotate it.
+      SECRET: ${FLOPPY_SECRET:?set in the Komodo stack env}
+      REDIS_URL: redis://floppy-redis:6379
+      REGISTRATION: "False"
+      DEMO_ACCOUNT_ENABLED: "False"
+      TZ: Europe/London
+      # Behind Traefik over HTTPS (docs: reverse proxy). Traefik overwrites X-Forwarded-Proto.
+      URLS: https://floppy.${DOMAIN:?set in the Komodo stack env}
+      USE_X_FORWARDED_PROTO: "True"
+      SESSION_COOKIE_SECURE: "True"
+      CSRF_COOKIE_SECURE: "True"
+      # Metadata providers and imports: optional keys from the Komodo stack env; empty ones are off.
+      # TMDB is needed for movies/TV, and so for the Trakt import (it matches on TMDB IDs).
+      TMDB_API: ${TMDB_API:-}
+      IGDB_ID: ${IGDB_CLIENT_ID:-}
+      IGDB_SECRET: ${IGDB_CLIENT_SECRET:-}
+      STEAM_API_KEY: ${STEAM_API_KEY:-}
+      STEAMGRIDDB_API_KEY: ${STEAMGRIDDB_API_KEY:-}
+      HARDCOVER_API: ${HARDCOVER_API:-}
+      # Trakt OAuth (private profiles, scheduled imports); a public profile needs only the username.
+      TRAKT_API: ${TRAKT_API:-}
+      TRAKT_API_SECRET: ${TRAKT_API_SECRET:-}
+    volumes:
+      - /docker/floppy/db:/floppy/db # SQLite db.sqlite3: critical
+      - /docker/floppy/backups:/floppy/backups # Floppy's own daily SQLite snapshots (02:37)
+    networks: [floppy, network_default]
+    labels:
+      - "traefik.enable=true"
+      # "-access": behind Cloudflare Access (CrowdSec whitelist, docker-compose/crowdsec)
+      - "traefik.http.routers.floppy-access.rule=Host(`floppy.${DOMAIN}`)"
+      - "traefik.http.routers.floppy-access.entrypoints=websecure"
+      - "traefik.http.routers.floppy-access.service=floppy"
+      - "traefik.http.services.floppy.loadbalancer.server.port=8000"
+      - "traefik.docker.network=network_default"
+      # No forward auth: the API, MCP server and media-server webhooks use Floppy's own tokens.
+    logging: *default-logging
+
+  floppy-redis:
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    container_name: floppy-redis
+    restart: unless-stopped
+    mem_limit: 384m # --maxmemory 256mb (upstream) plus overhead
+    command: ["redis-server", "--appendonly", "yes", "--save", "", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - /docker/floppy/redis:/data
+    networks: [floppy]
+    logging: *default-logging
+
+networks:
+  floppy: {}
+  network_default:
+    name: network_default
+    external: true

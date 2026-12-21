@@ -323,6 +323,9 @@
     "postgres": {
       "link": "https://www.postgresql.org/docs/release/"
     },
+    "ghcr.io/dannyvfilms/floppy": {
+      "github": "dannyvfilms/Floppy"
+    },
     "redis": {
       "github": "redis/redis"
     },
