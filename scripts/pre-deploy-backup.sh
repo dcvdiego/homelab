@@ -157,6 +157,10 @@ case "$STACK" in
     # Redis (Celery queue/cache) aren't copied.
     stop floppy
     files floppy-db /docker/floppy/db ;;
+  atuin)
+    # SQLite DB (atuin.db, WAL mode). Stopped for a consistent copy; clients retry at their next sync.
+    stop atuin
+    files atuin-config /docker/atuin/config ;;
   forgejo)
     # SQLite DB, repos, LFS, custom/conf/app.ini: all under /docker/forgejo/data. Stopped so the DB and
     # the repos match. The runner holds only its registration (re-creatable) and is not copied.

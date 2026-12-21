@@ -103,7 +103,8 @@
         "ghcr.io/rustic-rs/rustic",
         "ghcr.io/karakeep-app/karakeep",
         "ghcr.io/paperless-ngx/paperless-ngx",
-        "ghcr.io/dannyvfilms/floppy"
+        "ghcr.io/dannyvfilms/floppy",
+        "ghcr.io/atuinsh/atuin"
       ],
       "addLabels": ["review"]
     },
