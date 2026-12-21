@@ -6,7 +6,7 @@
 #
 # Follows the project's postgres+tika compose for the version pinned below:
 #   https://github.com/paperless-ngx/paperless-ngx/blob/v3.6.1/docker/compose/docker-compose.postgres-tika.yml
-# Service names match upstream (scripts/upstream-compose.py maps them). Changes from upstream:
+# Service names match upstream (cmd/upstream-compose maps them). Changes from upstream:
 # - Persistent data (db, data, media, export, consume) on host paths under /docker/paperless so they
 #   are covered by vzdump/PBS, off-site rustic backups, nightly DB dumps and pre-deploy backups.
 #   Valkey (broker) stays on a named volume (ephemeral Celery queue/cache).

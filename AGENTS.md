@@ -20,7 +20,7 @@ There is no `.env`, API token, or host SSH key on the agents box by design — d
 ### PR Workflow (owner away)
 
 1. Branch from fresh `origin/main` (`git fetch origin && git switch -c <branch> origin/main`; stale `main` carries old workflow files and GitHub rejects the push). Commit compose edits under `docker-compose/` and host/service actions as scripts in `ops/requests/` (read [ops/requests/README.md](ops/requests/README.md) first).
-2. Run local checks if touching compose/images: `python3 scripts/check-images.py` and `python3 scripts/upstream-compose.py`.
+2. Run local checks if touching compose/images: `go run ./cmd/check-images` and `go run ./cmd/upstream-compose`.
 3. Push and open the PR (`git push -u origin <branch>` and `gh pr create`; both act as `homelabsito[bot]`, no merge rights). State in the PR body what it changes, why, and how to undo it.
 4. **Wait for PR-Agent and iterate until satisfied:**
    - Wait for the `PR Agent` workflow (and any other CI checks) to finish (`gh pr checks <num> --watch` or `gh run list --branch <branch>`).
@@ -55,7 +55,8 @@ There is no `.env`, API token, or host SSH key on the agents box by design — d
 
 - `docker-compose/<stack>/` — one directory per Komodo stack (`docker-compose.yml` + `example.env` + optional `config/`). Merging a PR deploys changed stacks via `.github/workflows/apply.yml` (except `ops`, deployed from Komodo UI).
 - `ops/requests/` — one-off scripts executed by the self-hosted runner on merge ([ops/requests/README.md](ops/requests/README.md)); `ops/pending-workflows/` holds workflow edits for the owner to move into `.github/workflows/`.
-- `scripts/` — helpers, image policy checks (`check-images.py`, `upstream-compose.py`, `image-policy.json`), and `release-notes.py`.
+- `cmd/`, `internal/` — CI tools in **Go** (standard library only, never Python): `check-images`, `upstream-compose`, `release-notes`, `post-comments`, `check-compose-komodo`, `image-digest`. Test with `go test ./...`.
+- `scripts/` — helpers and `image-policy.json` (what the image checks enforce).
 - `terraform/` — Proxmox CTs (`bpg/proxmox`, Postgres state; [docs/terraform.md](docs/terraform.md)).
 - `windmill/` — automations (**TypeScript on Bun** only, never Python; [windmill/README.md](windmill/README.md)).
 - `docs/` — deep-dive runbooks and architecture notes (index below).
@@ -65,7 +66,7 @@ There is no `.env`, API token, or host SSH key on the agents box by design — d
 - **API first, SSH last:** on the owner's machine, prefer Proxmox API, Komodo API, and local CLIs (`promtool`, `logcli`, `grafanactl`) over SSH; reserve `homelab-root` / `pve-root` as a last resort.
 - **Read before editing**; confirm before destructive actions (stopping containers, deleting stacks, modifying Proxmox VMs).
 - **Never remove `/etc/systemd/resolved.conf.d/no-stub-listener.conf` on `docker-prod`**: Tailscale uses `docker-prod` as its global DNS server, so breaking `:53` kills internet for all tailnet devices.
-- **Image versions come from upstream docs:** pin `tag@sha256:digest`, record the rule in [docs/image-versions.md](docs/image-versions.md) and `renovate.json`, and run `check-images.py` + `upstream-compose.py` before opening a PR.
+- **Image versions come from upstream docs:** pin `tag@sha256:digest`, record the rule in [docs/image-versions.md](docs/image-versions.md) and `renovate.json`, and run `cmd/check-images` + `cmd/upstream-compose` before opening a PR.
 - **New automations go in Windmill** (TypeScript on Bun), not host cron jobs or systemd timers.
 - **New services** must follow [docs/services-and-auth.md](docs/services-and-auth.md) (no host HTTP port binding, right auth strategy, Cloudflare + Technitium DNS).
 

@@ -1,0 +1,54 @@
+# Catch what otherwise only fails in the apply job after merge. GitHub-hosted runner, no secrets.
+#   compose   cmd/check-compose-komodo: every stack, rendered as Komodo's periphery would
+#             see it (env_file outside the checkout is unreadable there, PR #75)
+#   requests  shellcheck (preinstalled on the runner) on each added or edited ops request
+#   go        gofmt, go vet and go test for the CI tools (cmd/, internal/)
+# Undo: delete this file and cmd/check-compose-komodo.
+# Waits in ops/pending-workflows/ until the owner moves it to .github/workflows/ (README there).
+name: ops-check
+
+on:
+  pull_request:
+    paths:
+      - "docker-compose/**"
+      - "ops/requests/**"
+      - "cmd/**"
+      - "internal/**"
+      - "go.mod"
+      - ".github/workflows/ops-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ops-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # standard library only: nothing to cache
+      - name: Go tools (gofmt, vet, tests)
+        run: |
+          bad=$(gofmt -l cmd internal)
+          [ -z "$bad" ] || { echo "::error::not gofmt'd: $bad"; exit 1; }
+          go vet ./...
+          go test ./...
+      - name: Compose as Komodo sees it
+        run: go run ./cmd/check-compose-komodo
+      - name: shellcheck ops requests
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          mapfile -t reqs < <(git diff --no-renames --diff-filter=AM --name-only "origin/$BASE_REF...HEAD" -- 'ops/requests/*.sh')
+          [ ${#reqs[@]} -gt 0 ] || { echo "No ops requests added or edited."; exit 0; }
+          shellcheck -S warning -s bash "${reqs[@]}"

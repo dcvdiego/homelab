@@ -8,27 +8,27 @@ written down here once per image, and from then on they're enforced by config in
 | Compose files | Every image is pinned as `tag@sha256:digest`: the exact version, and a digest a re-pushed tag can't change. |
 | `renovate.json` | Renovate opens the update PRs, with release notes, on Saturdays (3-day minimum release age). Non-critical minor/patch/digest updates come as one weekly batch PR; critical or breaking-prone images get one PR per update (label `review`); majors get `breaking`. Per-image notes from this page are added to the PR body. |
 | `scripts/image-policy.json` | What Renovate can't express: companion images that must match the app's upstream compose, and images that may not skip a release line. |
-| `scripts/upstream-compose.py` | On a Renovate PR for Immich, authentik or Zulip, CI rewrites the companion images to the ones in the project's compose file for the new version (`--fix`), and every Monday it reports drift as an issue. |
-| `scripts/check-images.py` | CI on every PR: fails if an image isn't pinned, uses a moving tag, has no row below, has no Renovate rule, has no release-notes source, or (for sequential images) skips a release line. |
+| `cmd/upstream-compose` | On a Renovate PR for Immich, authentik or Zulip, CI rewrites the companion images to the ones in the project's compose file for the new version (`--fix`), and every Monday it reports drift as an issue. |
+| `cmd/check-images` | CI on every PR: fails if an image isn't pinned, uses a moving tag, has no row below, has no Renovate rule, has no release-notes source, or (for sequential images) skips a release line. |
 | PR-Agent | On Renovate PRs, summarises breaking changes and manual steps from the release notes in the PR body. |
-| `scripts/release-notes.py` | Quotes each project's **official** upgrade notes for every release between what runs and the update (breaking changes, upgrade steps, deprecations, removals), as comments on the Renovate dashboard issue and on each PR that changes a version (workflow `release-notes`). Where to read them per image: `"release_notes"` in `scripts/image-policy.json`. Quotes, not summaries: the vetting is still a person's (or an agent's) job, against this repo's config. |
+| `cmd/release-notes` | Quotes each project's **official** upgrade notes for every release between what runs and the update (breaking changes, upgrade steps, deprecations, removals), as comments on the Renovate dashboard issue and on each PR that changes a version (workflow `release-notes`). Where to read them per image: `"release_notes"` in `scripts/image-policy.json`. Quotes, not summaries: the vetting is still a person's (or an agent's) job, against this repo's config. |
 | Komodo pre-deploy | Critical stacks back up their data before every deploy, and the deploy stops if the backup fails ([docs/backups.md](backups.md#pre-deploy-backups)). |
 
 ## Adding or updating a stack
 
-Every image runs the version **its own project's docs** say to run, pinned, and updated through Renovate PRs. CI (`scripts/check-images.py`) fails a PR that breaks any of this, so do it before opening the PR:
+Every image runs the version **its own project's docs** say to run, pinned, and updated through Renovate PRs. CI (`cmd/check-images`) fails a PR that breaks any of this, so do it before opening the PR:
 
 1. **Read the project's install and upgrade docs** (not a blog post, not memory). Note: the image the docs name (registry and repo), its tag scheme, whether it ships its own compose file with companion images (database, cache), and its upgrade rules: can versions be skipped, backups, migrations, downgrades.
 2. **Companions from the project's compose**: if the project publishes a compose file per release (like Immich, authentik, Zulip), copy its companion images verbatim from the compose **for the version you pin** and add the stack under `upstream_compose` in `scripts/image-policy.json`.
 3. **Pin every image as `repo:<exact version>@sha256:<digest>`**: the version the docs recommend (or the one you deploy), never `latest`/`stable`/`main` or a bare major (`:2`), and no `${VARS}` in `image:` (Renovate can't read them). Companions keep the upstream tag (`postgres:16-alpine@sha256:…`). Get the digest without pulling:
    ```bash
-   python3 -c "import sys; sys.path.insert(0,'scripts'); from imagelib import digest_of; print(digest_of('<repo>', '<tag>'))"
+   go run ./cmd/image-digest <repo> <tag>
    ```
 4. **Add a row to the table below** for each new image: stacks, kind (`review` / `batch` / `sequential` / `companion` / `db`), what the docs say, and the link you read.
 5. **Classify it in `renovate.json`**: add it to the weekly-batch or the review rule; add a `versioning` rule if its tags aren't plain semver (linuxserver `-lsN`, hotio `release-…`); add `prBodyNotes` with the upgrade rules and docs link if it's `review`; and add it under `sequential` in `scripts/image-policy.json` if the docs forbid skipping releases.
-   **Release notes source:** add the image under `"release_notes"` in `scripts/image-policy.json` (kinds in `scripts/release-notes.py`). Prefer the project's own upgrade or breaking-changes page over a generic changelog. Check it with `python3 scripts/release-notes.py --base origin/main` after bumping the tag locally.
+   **Release notes source:** add the image under `"release_notes"` in `scripts/image-policy.json` (kinds in `cmd/release-notes`). Prefer the project's own upgrade or breaking-changes page over a generic changelog. Check it with `go run ./cmd/release-notes --base origin/main` after bumping the tag locally.
 6. **Back up before deploys** if it holds data that matters: add the stack to `scripts/pre-deploy-backup.sh` and to the ops request that sets Komodo's pre-deploy command ([docs/backups.md](backups.md#pre-deploy-backups)).
-7. Run `python3 scripts/check-images.py` and `python3 scripts/upstream-compose.py` locally; both must pass.
+7. Run `go run ./cmd/check-images` and `go run ./cmd/upstream-compose` locally; both must pass.
 
 ### Updating an image by hand
 

@@ -44,4 +44,4 @@ Gotenberg) for the productivity system ([productivity.md](productivity.md)). Kom
 - Pre-deploy backup (`scripts/pre-deploy-backup.sh paperless`): runs `pg_dumpall` on `paperless-db`
   before every deploy.
 - Renovate: Paperless-ngx gets its own PR (label `review`); Valkey, Postgres, Gotenberg and Tika
-  follow the release's `docker/compose/docker-compose.postgres-tika.yml` (`scripts/upstream-compose.py`).
+  follow the release's `docker/compose/docker-compose.postgres-tika.yml` (`cmd/upstream-compose`).

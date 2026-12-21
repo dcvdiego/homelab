@@ -5,7 +5,7 @@
 #
 # Follows the project's compose for the version pinned below:
 #   https://github.com/karakeep-app/karakeep/blob/v0.35.0/docker/docker-compose.yml
-# Service names match upstream (scripts/upstream-compose.py maps them). Changes from upstream:
+# Service names match upstream (cmd/upstream-compose maps them). Changes from upstream:
 # - Data on host paths under /docker/karakeep (vzdump/PBS, off-site, pre-deploy backups) instead of
 #   named volumes; env inline here plus the Komodo stack env for secrets, instead of a .env file.
 # - chrome and meilisearch only on the stack's own network, addressed by container name: on
