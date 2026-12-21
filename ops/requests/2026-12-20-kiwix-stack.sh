@@ -185,6 +185,9 @@ PUB=$(curl -4 -sS --max-time 15 -H 'accept: application/dns-json' \
       python3 -c 'import json, sys; a = [x["data"] for x in json.load(sys.stdin).get("Answer", []) if x["type"] == 1]; print(a[0] if a else "")' 2>/dev/null)
 # Only a 2xx with no Access redirect means exposed. A Cloudflare error page (403/52x), a failed
 # request or an unexpected redirect is "could not check", never a false alarm.
+# Runs from the home connection (the runner on docker-tower): this assumes the *.$DOMAIN Access app
+# has no bypass for the home IP. True on 2026-12-20 (from home it redirects to the Access login); if
+# one is ever added, this check would report "exposed" for a healthy stack.
 OUT=""
 if [ -n "$PUB" ]; then
   OUT=$(curl -4 -sS -o /dev/null --max-time 20 -w '%{http_code} %{redirect_url}' \
@@ -195,10 +198,11 @@ case "$CODE:$LOC" in
   3??:https://*.cloudflareaccess.com/*|3??:"$K"/cdn-cgi/access/*)
      echo "public route: behind Cloudflare Access" ;;
   2??:*)
-     echo "public route: !!! answered $CODE WITHOUT Cloudflare Access (checked from outside)."
+     echo "public route: !!! answered $CODE WITHOUT Cloudflare Access (checked through Cloudflare)."
      echo "public route: !!! Stop the stack (Komodo -> kiwix -> Stop) and check the Access app for *.\$DOMAIN."
      exit 1 ;;
-  *) echo "public route: could not check (HTTP ${CODE:-none}, redirect ${LOC:-none}). Re-run this request."
+  *) LOC=${LOC//"$D"/'$DOMAIN'}  # never print the domain
+     echo "public route: could not check (HTTP ${CODE:-none}, redirect ${LOC:-none}). Re-run this request."
      exit 1 ;;
 esac
 echo "== done: kiwix is up with an empty library until get-zim.sh runs (docs/kiwix.md)"
