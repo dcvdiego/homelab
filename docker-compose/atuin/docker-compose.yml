@@ -1,0 +1,48 @@
+# atuin: sync server for shell history (https://atuin.sh). History is end-to-end encrypted by the
+# clients; the server only stores ciphertext. Deploy on docker-prod, https://atuin.${DOMAIN}: on
+# LAN/tailnet straight to Traefik (Technitium split DNS). From outside, the *.$DOMAIN tunnel wildcard
+# puts it behind Cloudflare Access, which the atuin client can't pass: off the LAN, sync needs Tailscale.
+#
+# Follows https://docs.atuin.sh/latest/self-hosting/docker/. Changes from upstream (docs/atuin.md):
+# - SQLite (a tier-one database in the server docs) instead of a Postgres container: one user.
+# - Registration closed: the ops request creates the account with `atuin-server admin user create`.
+# - No published port: Traefik only.
+services:
+  atuin:
+    image: ghcr.io/atuinsh/atuin:18.29.0@sha256:b489e06ee1b0273856e93ee82ff27060b62ee85f986f28b5f46f1bf237b29e93
+    container_name: atuin
+    command: start
+    restart: unless-stopped
+    mem_limit: 256m # ~10 MiB idle
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ATUIN_HOST: "0.0.0.0"
+      ATUIN_OPEN_REGISTRATION: "false"
+      ATUIN_DB_URI: sqlite:///config/atuin.db
+      # Log the client's address, not Traefik's (Docker networks only)
+      ATUIN_TRUSTED_PROXIES: 172.16.0.0/12
+    volumes:
+      - /docker/atuin/config:/config # atuin.db (SQLite); the image runs as uid 1000
+    # Healthcheck: the image's own (curl /healthz every 30 s)
+    labels:
+      - "traefik.enable=true"
+      # "-access": behind Cloudflare Access (CrowdSec whitelist, docker-compose/crowdsec)
+      - "traefik.http.routers.atuin-access.rule=Host(`atuin.${DOMAIN:?set in the Komodo stack env}`)"
+      - "traefik.http.routers.atuin-access.entrypoints=websecure"
+      - "traefik.http.routers.atuin-access.service=atuin"
+      - "traefik.http.services.atuin.loadbalancer.server.port=8888"
+      # No Authentik forward auth: the CLI client uses Atuin's own login.
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"
+        compress: "true"
+
+networks:
+  default:
+    name: network_default
+    external: true
