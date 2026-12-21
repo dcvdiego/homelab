@@ -12,7 +12,7 @@ Komodo stack **floppy** on docker-prod, compose `docker-compose/floppy/`, create
 - `https://floppy.$DOMAIN`. LAN and tailnet: split DNS → Traefik (records on both Technitium
   instances). Outside: the `*.$DOMAIN` tunnel wildcard behind **Cloudflare Access** (router
   `floppy-access`, so CrowdSec's Access whitelist covers it).
-- Webhooks (Jellyfin, Plex, Emby, Seerr) and the REST API / MCP server use Floppy's own tokens, and
+- Webhooks (Jellyfin, Plex, Emby) and the REST API / MCP server use Floppy's own tokens, and
   Access blocks them from outside: point them at the LAN name, never add forward auth.
 - **Accounts:** Floppy's own auth. `REGISTRATION` is `False` in the compose, so the sign-up page says
   "Sign Up Closed". The ops request makes the owner account with `manage.py shell`
@@ -30,23 +30,33 @@ Komodo stack **floppy** on docker-prod, compose `docker-compose/floppy/`, create
 
 ## Imports and integrations
 
-Settings → Providers / Import in the UI. Env keys (Komodo stack env, `example.env`) only where noted.
+Settings → **Providers** → the provider → its import section (there is no separate Import page;
+`/settings/providers?capability=import` lists every provider that can import). Progress and warnings:
+Settings → **Activity**. Env keys go in the Komodo stack env (`example.env`), only where noted: Save,
+then **Deploy**. Restart keeps the old environment. A deploy means 2-3 minutes of downtime (Floppy can
+use its whole 150 s stop grace period).
 
-- **Trakt** (movies, TV with seasons and episodes, ratings and statuses; watchlist → *Planning*).
-  Matching uses TMDB IDs, so set `TMDB_API` first (a free themoviedb.org key).
-  - Public profile: Import → Trakt, enter the username, mode `new` (skip items already there) or
-    `overwrite`. No OAuth. A private profile can be made public just for the import.
-  - Private profile or scheduled sync: create an app at trakt.tv/oauth/applications with the
-    redirect URI Floppy shows in its import dialog, put its id/secret in `TRAKT_API` /
-    `TRAKT_API_SECRET`, redeploy, then connect from the import dialog.
+- **Trakt**: upload a Trakt data export (`.zip`, not unpacked). It covers history, ratings, watchlist,
+  collection and lists. Set `TMDB_API` first (a free themoviedb.org key).
+  1. Request the export in the Trakt account settings and download the `.zip`.
+  2. In Floppy: Providers → Trakt → import. Set **Import Mode** to **History** and **Override mode** to
+     **New Items Only** (or Overwrite Existing), and wait for "Saved". Despite its name, History imports
+     everything in the zip. Watchlist and Collection are refused for the zip: "supports only the 'new'
+     and 'overwrite' modes".
+  3. **Select Export File**: the upload starts as soon as the file is picked. Importing lists replaces
+     lists imported from Trakt before.
+  - Importing by username (public profile) or by connecting the account (private profile) both need
+    `TRAKT_API` / `TRAKT_API_SECRET` from a Trakt API app, and Floppy's import page says Trakt now
+    requires VIP to register new ones.
 - **Jellyfin**: webhook plugin → Floppy (`Play`/`Stop`), and a one-time Playback Reporting TSV upload
   for history.
 - **Steam**: `STEAM_API_KEY` plus the SteamID64 in the UI; the Steam profile's game details must be
   public.
 - **Games metadata**: `IGDB_CLIENT_ID`/`IGDB_CLIENT_SECRET` (a Twitch developer app).
+- **HowLongToBeat, Playnite**: CSV uploads (Playnite: a library CSV, not its backup zip). Not tried here.
 - **Music**: Floppy takes ListenBrainz-style scrobbles at `/apis/listenbrainz/` with a token from
   Settings → Access & Tokens, so any ListenBrainz client with a custom URL can scrobble to it.
-- Others the project supports: Plex, Emby, Seerr, Simkl, Last.fm, AniList, MyAnimeList, Letterboxd,
+- Others the project supports: Plex, Emby, Simkl, Last.fm, AniList, MyAnimeList, Letterboxd,
   IMDb, Goodreads, Audiobookshelf, Pocket Casts (wiki page above).
 
 ## Backups and upgrades
