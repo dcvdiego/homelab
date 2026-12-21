@@ -15,7 +15,7 @@
 //	--report  write a Markdown report to this file (used for the weekly drift issue)
 //	--stack   only this stack (repeatable)
 //
-// Exit 2: upstream added or removed a companion service. That needs a person: --fix doesn't touch it.
+// Exit 2: upstream added or removed a companion service, or pins one without a tag. That needs a person: --fix doesn't touch it.
 // An upstream service we leave out on purpose goes under "omitted" ({service: reason}): reported, not
 // an error. Any other failure exits 1.
 package main
@@ -165,6 +165,12 @@ func run() int {
 					lines = append(lines, fmt.Sprintf("- allowed drift: `%s` is `%s`, upstream `%s`. %s", ourSvc, im.Ref, theirRef, why))
 					continue
 				}
+			}
+			if t.Tag == "" { // we pin tag@digest, so there is no image line to write
+				lines = append(lines, fmt.Sprintf("- **structural**: `%s` is `%s`, upstream %s uses `%s`, which has no tag: "+
+					"pick the matching tag by hand", ourSvc, im.Ref, version, theirRef))
+				worst = 2
+				continue
 			}
 			lines = append(lines, fmt.Sprintf("- **drift**: `%s` is `%s`, upstream %s uses `%s`", ourSvc, im.Ref, version, theirRef))
 			worst = max(worst, 1)
