@@ -108,8 +108,12 @@ def config_problems(got):
     if got.get("server_id") != servers.get(SERVER):
         names = [n for n, i in servers.items() if i == got.get("server_id")]
         bad.append(f"server_id is {names[0] if names else 'no known server'!r} (want {SERVER!r})")
-    if not any(l.startswith("DOMAIN=") for l in (got.get("environment") or "").splitlines()):
+    have = {k.strip(): unquote(v) for k, v in (l.split("=", 1) for l in (got.get("environment") or "").splitlines()
+                                                if "=" in l and not l.lstrip().startswith("#"))}
+    if "DOMAIN" not in have:
         bad.append("environment lacks DOMAIN")
+    elif have["DOMAIN"].strip() != domain:
+        bad.append("environment DOMAIN differs from the traefik stack's (values not printed)")
     return bad
 
 if NAME in stacks:
@@ -179,17 +183,22 @@ fi
 PUB=$(curl -4 -sS --max-time 15 -H 'accept: application/dns-json' \
         "https://cloudflare-dns.com/dns-query?name=kiwix.$D&type=A" |
       python3 -c 'import json, sys; a = [x["data"] for x in json.load(sys.stdin).get("Answer", []) if x["type"] == 1]; print(a[0] if a else "")' 2>/dev/null)
-LOC="" ; GOT=no
+# Only a 2xx with no Access redirect means exposed. A Cloudflare error page (403/52x), a failed
+# request or an unexpected redirect is "could not check", never a false alarm.
+OUT=""
 if [ -n "$PUB" ]; then
-  LOC=$(curl -4 -sS -o /dev/null --max-time 20 -w '%{redirect_url}' \
-          --resolve "kiwix.$D:443:$PUB" "$K/" 2>/dev/null) && GOT=yes
+  OUT=$(curl -4 -sS -o /dev/null --max-time 20 -w '%{http_code} %{redirect_url}' \
+          --resolve "kiwix.$D:443:$PUB" "$K/" 2>/dev/null) || OUT=""
 fi
-case "$GOT:$LOC" in
-  yes:https://*.cloudflareaccess.com/*) echo "public route: behind Cloudflare Access" ;;
-  yes:*) echo "public route: !!! answered WITHOUT Cloudflare Access (checked from outside)."
-         echo "public route: !!! Stop the stack (Komodo -> kiwix -> Stop) and check the Access app for *.\$DOMAIN."
-         exit 1 ;;
-  *) echo "public route: could not check (public DNS lookup or request failed). Re-run this request."
+CODE=${OUT%% *}; LOC=${OUT#* }
+case "$CODE:$LOC" in
+  3??:https://*.cloudflareaccess.com/*|3??:"$K"/cdn-cgi/access/*)
+     echo "public route: behind Cloudflare Access" ;;
+  2??:*)
+     echo "public route: !!! answered $CODE WITHOUT Cloudflare Access (checked from outside)."
+     echo "public route: !!! Stop the stack (Komodo -> kiwix -> Stop) and check the Access app for *.\$DOMAIN."
+     exit 1 ;;
+  *) echo "public route: could not check (HTTP ${CODE:-none}, redirect ${LOC:-none}). Re-run this request."
      exit 1 ;;
 esac
 echo "== done: kiwix is up with an empty library until get-zim.sh runs (docs/kiwix.md)"
