@@ -12,13 +12,13 @@ Do ALL of these in order:
 3. Do NOT bind the HTTP port to the host (remove `ports:` for the web UI).
 4. Add `DOMAIN=` to `example.env`.
 5. Decide the auth strategy from the table below before enabling a middleware.
-6. **Add a Cloudflare DNS CNAME** for `<subdomain>.$DOMAIN` → `$CF_TUNNEL.cfargotunnel.com` (`proxied=true`) via the Cloudflare API ([docs/apis-and-cli.md](apis-and-cli.md#cloudflare-api-dns--tunnel)).
-7. **Add a Cloudflare Tunnel ingress rule** mapping `<subdomain>.$DOMAIN` → `https://traefik` with `noTLSVerify: true`.
+6. **Cloudflare:** usually nothing. The `*.$DOMAIN` tunnel wildcard already reaches Traefik, behind the `*.$DOMAIN` Cloudflare Access app (windmill, karakeep, paperless, kiwix). Name the Traefik router `<service>-access` so CrowdSec's Access whitelist covers it, and have the request check that the public route lands on Access. Only a service that needs different Access rules (like ntfy's service token) gets its own CNAME to `$CF_TUNNEL.cfargotunnel.com` (`proxied=true`), tunnel ingress rule (`https://traefik`, `noTLSVerify: true`) and Access app ([docs/apis-and-cli.md](apis-and-cli.md#cloudflare-api-dns--tunnel)).
+7. **Komodo stack and host directories:** an ops request creates and deploys the stack (see [docs/apis-and-cli.md](apis-and-cli.md#komodo-docker-stacks)). Merging the compose file alone doesn't create it.
 8. **Add Technitium DNS records** on **both** instances (`192.168.1.248` and `192.168.1.224`):
    - `<service>.homelab.lan` A record → `192.168.1.224`
    - If the service needs local split-DNS for `<subdomain>.$DOMAIN`, create a per-host Primary zone (not a Forwarder-zone A record): see [docs/networking.md](networking.md#split-dns-names-are-per-host-primary-zones).
 
-Steps 6–8 apply to every new externally-accessible service, not just Traefik itself.
+Steps 7–8 apply to every new service. Do them in one ops request (the DNS calls and `CreateStack` all run on the runner), not as steps for the owner.
 
 ## Auth strategy by client type
 
