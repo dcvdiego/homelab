@@ -86,6 +86,9 @@ services:
       PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?set in the Komodo stack env}
       PAPERLESS_TIME_ZONE: Europe/London
       PAPERLESS_OCR_LANGUAGE: eng
+      # Check filename dates (YYYY-MM-DD) before OCR text; ignore personal dates (e.g. birthdays) set in Komodo stack env
+      PAPERLESS_FILENAME_DATE_ORDER: YMD
+      PAPERLESS_IGNORE_DATES: ${PAPERLESS_IGNORE_DATES:-}
       PAPERLESS_REDIS: redis://paperless-broker:6379
       PAPERLESS_DBENGINE: postgresql
       PAPERLESS_DBHOST: paperless-db
