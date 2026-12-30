@@ -115,7 +115,7 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Images that answer the internet without Cloudflare Access in front, plus the two that carry that traffic: no PR limit and any day, so a security release never waits behind other PRs. Majors still wait for a tick on the dashboard.",
+      "description": "Images that answer the internet without Cloudflare Access in front, plus the ones that carry or guard that traffic: no PR limit and any day, so a security release never waits behind other PRs. Majors still wait for a tick on the dashboard.",
       "matchPackageNames": [
         "traefik",
         "cloudflare/cloudflared",

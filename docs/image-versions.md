@@ -81,7 +81,7 @@ Kinds:
 | `cloudflare/cloudflared` | network | review | Calendar-versioned tags; keep within Cloudflare's supported window (about a year). | [Docker Hub](https://hub.docker.com/r/cloudflare/cloudflared) |
 | `traefik` | traefik | review | Exact `vX.Y.Z`; read the migration guide for minors. | [migration](https://doc.traefik.io/traefik/migration/v3/) |
 | `tecnativa/docker-socket-proxy` | traefik | batch | Versioned tags. | [README](https://github.com/Tecnativa/docker-socket-proxy) |
-| `crowdsecurity/crowdsec` | crowdsec | batch | Versioned tags. In the public path, so its updates come as their own PR, not in the batch. | [Docker Hub](https://hub.docker.com/r/crowdsecurity/crowdsec) |
+| `crowdsecurity/crowdsec` | crowdsec | review | Versioned tags. In the public path, so its updates come as their own PR, not in the batch. | [Docker Hub](https://hub.docker.com/r/crowdsecurity/crowdsec) |
 | `binwiederhier/ntfy` | ntfy | batch | Versioned tags. | [install](https://docs.ntfy.sh/install/) |
 | `ghcr.io/kiwix/kiwix-serve` | kiwix | batch | Versioned tags (kiwix-tools releases; `-N` suffixes are image rebuilds). Stateless, ZIMs read-only. | [docker README](https://github.com/kiwix/kiwix-tools/blob/main/docker/README.md) |
 | `devture/exim-relay` | smtp-relay | batch | Versioned tags `X.Y-rN-N`. | [Docker Hub](https://hub.docker.com/r/devture/exim-relay) |
