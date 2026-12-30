@@ -142,13 +142,14 @@ PVE "pct exec 101 -- bash -s -- au.$DOMAIN" <<'SH' || { echo "Immich: FAILED, do
 set -euo pipefail
 name=$1 ip=192.168.1.224 got=
 for _ in $(seq 1 20); do
-  got=$(docker exec immich_server node -e '
+  got=$(timeout 20 docker exec immich_server node -e '
     const n = process.argv[1];
     require("dns").lookup(n, { all: true }, async (e, a) => {
       if (e) { console.log("lookup " + e.code); return; }
       const ips = a.map((x) => x.address).join(",");
       try {
-        const r = await fetch(`https://${n}/application/o/immich/.well-known/openid-configuration`);
+        const r = await fetch(`https://${n}/application/o/immich/.well-known/openid-configuration`,
+          { signal: AbortSignal.timeout(10000) });
         console.log(r.status + " " + ips);
       } catch (x) { console.log("fetch failed " + ips); }
     });' "$name") || got="docker exec failed"
