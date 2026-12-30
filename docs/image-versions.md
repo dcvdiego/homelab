@@ -6,7 +6,7 @@ written down here once per image, and from then on they're enforced by config in
 | Layer | What it does |
 |---|---|
 | Compose files | Every image is pinned as `tag@sha256:digest`: the exact version, and a digest a re-pushed tag can't change. |
-| `renovate.json` | Renovate opens the update PRs, with release notes, on Saturdays (3-day minimum release age). Non-critical minor/patch/digest updates come as one weekly batch PR; critical or breaking-prone images get one PR per update (label `review`); majors get `breaking`. Per-image notes from this page are added to the PR body. |
+| `renovate.json` | Renovate opens the update PRs, with release notes, on Saturdays (3-day minimum release age). Non-critical minor/patch/digest updates come as one weekly batch PR; critical or breaking-prone images get one PR per update (label `review`); majors get `breaking` and are only opened once ticked on the dashboard issue. Images that answer the internet without Cloudflare Access (label `exposed`, list in `renovate.json`) get their own minor/patch/digest PRs on any day, outside the PR limit. Per-image notes from this page are added to the PR body. |
 | `scripts/image-policy.json` | What Renovate can't express: companion images that must match the app's upstream compose, and images that may not skip a release line. |
 | `cmd/upstream-compose` | On a Renovate PR for Immich, authentik or Zulip, CI rewrites the companion images to the ones in the project's compose file for the new version (`--fix`), and every Monday it reports drift as an issue. |
 | `cmd/check-images` | CI on every PR: fails if an image isn't pinned, uses a moving tag, has no row below, has no Renovate rule, has no release-notes source, or (for sequential images) skips a release line. |
@@ -76,12 +76,12 @@ Kinds:
 | `ollama/ollama` | open-webui | batch | Versioned tags. | [Docker Hub](https://hub.docker.com/r/ollama/ollama) |
 | `vikunja/vikunja` | notes | review | Examples untagged; changelog lists breaking changes. | [docker example](https://vikunja.io/docs/full-docker-example/), [changelog](https://vikunja.io/changelog) |
 | `mariadb` | notes | db | Vikunja's example uses `mariadb:10`; 10.11 is the LTS line. | [docker example](https://vikunja.io/docs/full-docker-example/) |
-| `couchdb` | notes | db | Obsidian LiveSync needs CouchDB 3.x. | [Docker Hub](https://hub.docker.com/_/couchdb) |
+| `couchdb` | notes | db | Obsidian LiveSync needs CouchDB 3.x. Public, so its updates come as their own PR, not in the batch. | [Docker Hub](https://hub.docker.com/_/couchdb) |
 | `technitium/dns-server` | network | review | Docs show `latest`; versioned tags published. DNS for the LAN: read the changelog. | [Docker Hub](https://hub.docker.com/r/technitium/dns-server) |
 | `cloudflare/cloudflared` | network | review | Calendar-versioned tags; keep within Cloudflare's supported window (about a year). | [Docker Hub](https://hub.docker.com/r/cloudflare/cloudflared) |
 | `traefik` | traefik | review | Exact `vX.Y.Z`; read the migration guide for minors. | [migration](https://doc.traefik.io/traefik/migration/v3/) |
 | `tecnativa/docker-socket-proxy` | traefik | batch | Versioned tags. | [README](https://github.com/Tecnativa/docker-socket-proxy) |
-| `crowdsecurity/crowdsec` | crowdsec | batch | Versioned tags. | [Docker Hub](https://hub.docker.com/r/crowdsecurity/crowdsec) |
+| `crowdsecurity/crowdsec` | crowdsec | batch | Versioned tags. In the public path, so its updates come as their own PR, not in the batch. | [Docker Hub](https://hub.docker.com/r/crowdsecurity/crowdsec) |
 | `binwiederhier/ntfy` | ntfy | batch | Versioned tags. | [install](https://docs.ntfy.sh/install/) |
 | `ghcr.io/kiwix/kiwix-serve` | kiwix | batch | Versioned tags (kiwix-tools releases; `-N` suffixes are image rebuilds). Stateless, ZIMs read-only. | [docker README](https://github.com/kiwix/kiwix-tools/blob/main/docker/README.md) |
 | `devture/exim-relay` | smtp-relay | batch | Versioned tags `X.Y-rN-N`. | [Docker Hub](https://hub.docker.com/r/devture/exim-relay) |
