@@ -129,7 +129,9 @@ else
   echo "$line" >> /etc/hosts
   echo "  /etc/hosts: line added"
 fi
-got=$(curl -fsS -m 15 -o /dev/null -w '%{http_code} %{remote_ip}' "https://$name/application/o/pvehost/.well-known/openid-configuration")
+# curl's own errors name the host, so only its exit code is printed
+got=$(curl -fs -m 15 -o /dev/null -w '%{http_code} %{remote_ip}' "https://$name/application/o/pvehost/.well-known/openid-configuration" 2>/dev/null) ||
+  got="$got (curl exit $?)"
 echo "  Proxmox's OpenID configuration: $got"
 [ "$got" = "200 $ip" ]
 SH
