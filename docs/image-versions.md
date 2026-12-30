@@ -67,7 +67,7 @@ Kinds:
 | `ghcr.io/blakeblackshear/frigate` | frigate | review | Pin the version tag, read release notes for config changes, back up `/config` (config.yml, frigate.db) first. | [updating](https://docs.frigate.video/frigate/updating) |
 | `nextcloud` | nextcloud | sequential | One major version at a time (30 → 31 → …). | [docker README](https://github.com/nextcloud/docker#update-to-a-newer-version), [release schedule](https://github.com/nextcloud/server/wiki/Maintenance-and-Release-Schedule) |
 | `collabora/code` | nextcloud | batch | Versioned tags `YY.MM.x.y.z`. | [Docker Hub](https://hub.docker.com/r/collabora/code) |
-| `ghcr.io/zulip/zulip-server` | zulip | review | Pin the image tag; read the upgrade notes for every version in between; companions from docker-zulip's compose. | [docker-zulip](https://github.com/zulip/docker-zulip) |
+| `ghcr.io/zulip/zulip-server` | zulip | review | Pin the image tag; read the upgrade notes for every version in between; companions from docker-zulip's compose. From 12.x the container refuses to start if an old variable name is set (e.g. `QUEUE_WORKERS_MULTIPROCESS`, now `CONFIG_application_server__queue_workers_multiprocess`): on a major, check `entrypoint.sh` for renamed ones. | [docker-zulip](https://github.com/zulip/docker-zulip) |
 | `zulip/zulip-postgresql` | zulip | companion | The tag in docker-zulip's compose (`14`). | [compose](https://github.com/zulip/docker-zulip/blob/main/compose.yaml) |
 | `memcached` | zulip | companion | The tag in docker-zulip's compose (`alpine`). | [compose](https://github.com/zulip/docker-zulip/blob/main/compose.yaml) |
 | `rabbitmq` | zulip | companion | The tag in docker-zulip's compose (`4.2`). | [compose](https://github.com/zulip/docker-zulip/blob/main/compose.yaml) |
