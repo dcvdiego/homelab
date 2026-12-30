@@ -49,7 +49,10 @@ services:
       - redis
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.authentik.rule=Host(`au.${DOMAIN}`)"
+      # LAN and tailnet only. Cloudflare adds these two headers to every request that comes through the
+      # tunnel, so public requests match no router (404). Local clients get Traefik's address from
+      # Technitium (pvehost from its /etc/hosts: ops/requests/2026-12-30-authentik-local-dns.sh).
+      - "traefik.http.routers.authentik.rule=Host(`au.${DOMAIN}`) && !HeaderRegexp(`Cf-Ray`, `.+`) && !HeaderRegexp(`Cf-Connecting-Ip`, `.+`)"
       - "traefik.http.routers.authentik.entrypoints=websecure"
       - "traefik.http.services.authentik.loadbalancer.server.port=9000"
       # Forward auth middleware — reference as authentik-forwardauth@docker in other stacks
