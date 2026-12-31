@@ -111,7 +111,31 @@
     {
       "description": "Major updates: own PR, labelled.",
       "matchUpdateTypes": ["major"],
-      "addLabels": ["breaking"]
+      "addLabels": ["breaking"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Images that answer the internet without Cloudflare Access in front, plus the ones that carry or guard that traffic: no PR limit and any day, so a security release never waits behind other PRs. Majors still wait for a tick on the dashboard.",
+      "matchPackageNames": [
+        "traefik",
+        "cloudflare/cloudflared",
+        "crowdsecurity/crowdsec",
+        "ghcr.io/goauthentik/server",
+        "vaultwarden/server",
+        "ghcr.io/immich-app/immich-server",
+        "ghcr.io/immich-app/immich-machine-learning",
+        "ghcr.io/home-assistant/home-assistant",
+        "ghcr.io/zulip/zulip-server",
+        "vikunja/vikunja",
+        "couchdb"
+      ],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": null,
+      "schedule": ["at any time"],
+      "prConcurrentLimit": 0,
+      "branchConcurrentLimit": 0,
+      "prPriority": 10,
+      "addLabels": ["exposed"]
     },
     {
       "description": "Database majors need a dump and restore (or the app's own migration): never as an image bump. MongoDB is the exception: its docs upgrade in place one major at a time (sequential rule in scripts/image-policy.json).",
