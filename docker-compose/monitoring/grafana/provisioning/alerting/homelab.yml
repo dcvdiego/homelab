@@ -32,6 +32,15 @@ policies:
     group_wait: 30s
     group_interval: 5m
     repeat_interval: 12h
+    routes:
+      # UPS alerts (every rule titled "UPS ...") go out at once, and "Resolved" follows within about 30 s
+      # instead of 5 min: on 2026-12-22 a blip of one reading was over before the first message arrived.
+      # Grouping and the 12 h repeat are inherited.
+      - receiver: ntfy
+        object_matchers:
+          - [alertname, "=~", "UPS .*"]
+        group_wait: 0s
+        group_interval: 30s
 
 # Removed 2026-12-12: same query as the UI rule "OOM Kill" (two alerts per OOM). Grafana keeps a provisioned
 # rule that only disappears from this file, so it is deleted explicitly.

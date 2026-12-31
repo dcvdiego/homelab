@@ -42,7 +42,9 @@ datasource by its UID `afhs5d6i6q328f`: never change that UID in `datasources.ym
 
 All rules go to ntfy topic `homelab` as user `grafana` (token `GRAFANA_NTFY_TOKEN` in the monitoring stack env,
 set by `ops/requests/2026-12-11-grafana-alerts.sh`), with a short title and one line per CT. A firing alert
-repeats every 12 h; when it clears you get "Resolved: …".
+repeats every 12 h; when it clears you get "Resolved: …". "Resolved" can lag up to 5 min (`group_interval`),
+except for the UPS rules: a nested policy matching `alertname =~ "UPS .*"` sends those at once and their
+"Resolved" within about 30 s, so keep "UPS " at the start of their titles.
 
 Why: on 2026-12-05 docker-tower (CT 104) sat at 97 % of 1.5 GB and the OOM killer took Renovate and
 pr-agent at 01:30. Nobody heard about it; the fix (4 GB by hand) only surfaced as Terraform drift. Ten OOM
