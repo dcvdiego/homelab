@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
 
   nextcloud:
-    image: nextcloud:30.0.17-apache@sha256:fb966733647ea03f0446b0c22eac9733c8eb616d37b960caca9d4c3010e14a08
+    image: nextcloud:31.0.14-apache@sha256:07ec73cc816e58d6f45a162cd53ef886462c29271a23fc68d0124cec276e3767
     container_name: nextcloud
     environment:
       POSTGRES_HOST: nextcloud-db
@@ -48,7 +48,7 @@ services:
       - "traefik.http.services.nextcloud.loadbalancer.server.port=80"
 
   nextcloud-cron:
-    image: nextcloud:30.0.17-apache@sha256:fb966733647ea03f0446b0c22eac9733c8eb616d37b960caca9d4c3010e14a08
+    image: nextcloud:31.0.14-apache@sha256:07ec73cc816e58d6f45a162cd53ef886462c29271a23fc68d0124cec276e3767
     container_name: nextcloud-cron
     entrypoint: /cron.sh
     environment:
