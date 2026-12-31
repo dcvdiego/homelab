@@ -5,6 +5,7 @@
   "timezone": "Europe/London",
   "schedule": ["* * * * 6"],
   "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "internalChecksFilter": "strict",
   "prConcurrentLimit": 6,
   "prHourlyLimit": 0,
