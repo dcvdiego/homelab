@@ -60,7 +60,7 @@ services:
       - /docker/zulip/redis:/data
 
   zulip:
-    image: ghcr.io/zulip/zulip-server:12.7-0@sha256:9ca6345dcff8c7bc082237896e233b311b3183622b4276bccef9f2e49d73b250
+    image: ghcr.io/zulip/zulip-server:13.5-0@sha256:1c928100b3e7744ab34da01418dbf8529a2403188ad4d7e1c5bc20792cf95fa6
     container_name: zulip
     restart: unless-stopped
     secrets:
