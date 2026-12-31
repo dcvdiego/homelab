@@ -17,10 +17,6 @@
       "companions": {
         "redis": "redis",
         "database": "database"
-      },
-      "allow_drift": {
-        "redis": "Runs redis:6.2 (pinned by an older Immich release). Catch-up in docs/image-versions.md: move to the release compose's images, then upgrade to v3.",
-        "database": "Runs vectorchord0.3.0. Catch-up in docs/image-versions.md: move to the release compose's images, then upgrade to v3."
       }
     },
     "security": {

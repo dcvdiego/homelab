@@ -53,7 +53,7 @@ Kinds:
 | `ghcr.io/immich-app/immich-server` | photos | review | Pin a version (`IMMICH_VERSION`), read release notes for breaking changes; breaking changes only in majors; upgrade mobile apps before a major. Server and ML on the same version. | [upgrading](https://docs.immich.app/install/upgrading/) |
 | `ghcr.io/immich-app/immich-machine-learning` | photos | review | Same version as immich-server (grouped PR). | [upgrading](https://docs.immich.app/install/upgrading/) |
 | `ghcr.io/immich-app/postgres` | photos | companion | Use the image (with digest) from the release's `docker-compose.yml`. | [release compose](https://github.com/immich-app/immich/releases) |
-| `docker.io/redis` | photos | companion | Immich ≥ 2.x composes use `valkey/valkey:9@sha256:…` instead (see catch-up). | [release compose](https://github.com/immich-app/immich/releases) |
+| `docker.io/valkey/valkey` | photos | companion | Use the image (with digest) from the release's `docker-compose.yml`. | [release compose](https://github.com/immich-app/immich/releases) |
 | `ghcr.io/goauthentik/server` | security | sequential | Never skip a release line (each `YYYY.M`); back up the DB first; no downgrades; outposts on the same version. 2025.10 removed Redis. | [upgrade](https://docs.goauthentik.io/install-config/upgrade/) |
 | `postgres` | security, nextcloud, recipes, windmill, tfstate, paperless | companion (security, windmill, paperless) / db | authentik: the tag in its compose (`16-alpine`). Windmill and Paperless-ngx: the tag in their release compose (`18`). tfstate (Terraform's state backend): our own choice, `18.x-alpine`, minors through Renovate. Others: Postgres majors need dump/restore. | [authentik compose](https://github.com/goauthentik/authentik/blob/main/lifecycle/container/compose.yml), [windmill: upgrade to 18](https://www.windmill.dev/docs/advanced/self_host/postgres_18_upgrade), [paperless db upgrades](https://docs.paperless-ngx.com/administration/#database-upgrades) |
 | `redis` | security, zulip, nextcloud, floppy | companion (security, zulip) / batch | authentik and Zulip: the tag in their compose (`alpine`). Nextcloud: a cache, any supported version. Floppy: its deployment docs use `redis:8-alpine` (Celery broker/cache), pinned to the exact `8.12.2-alpine` behind it. | [docker-zulip compose](https://github.com/zulip/docker-zulip/blob/main/compose.yaml) |
@@ -128,9 +128,8 @@ its own PR (Renovate opens most of them), merged in order:
 1. **Nextcloud 30 → 35** (30 is end of life since 2025-10): 31, 32, 33, 34, 35, one at a time.
 2. **authentik 2024.10.2 → 2026.8.x**: every release line in order (2024.12, 2025.2, … 2026.8). At
    2025.10 remove the `redis` service (CI flags it from the upstream compose).
-3. **Immich**: first switch `redis` and `database` to the images in the v2.7.5 release compose
-   (`valkey/valkey:9@…`, `postgres:14-vectorchord0.4.3…@…`), then v3 (read the v3.0.0 breaking changes,
-   update the phone apps first). Then delete the `allow_drift` entries in `scripts/image-policy.json`.
+3. **Immich**: `redis` and `database` now run the images in the v2.7.5 release compose. Next is v3 (read the
+   v3.0.0 breaking changes, update the phone apps first), then v4.
 4. **cloudflared 2024.10.1**: outside Cloudflare's support window; update (Renovate's first review PR).
 5. **OpenThread Border Router**: pinned to the running build `sha-57d556f`. Renovate only understands the
    monthly `vYYYY.MM.x` tags, so move it to one by hand once (next haos change).
