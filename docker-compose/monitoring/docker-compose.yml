@@ -46,7 +46,7 @@ services:
   grafana:
     user: "0"
     container_name: grafana
-    image: grafana/grafana-oss:12.0.2@sha256:b5b59bfc7561634c2d7b136c4543d702ebcc94a3da477f21ff26f89ffd4214fa
+    image: grafana/grafana-oss:13.0.2@sha256:5dad0df181cb644a14e13617b913b261a54f7d4fd4510721dba420929f35bea2
     environment:
       - GF_SERVER_ROOT_URL=https://grafana.${DOMAIN}
       - GRAFANA_NTFY_TOKEN=${GRAFANA_NTFY_TOKEN:-}   # alert contact point (grafana/provisioning/alerting)
