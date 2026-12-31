@@ -32,7 +32,8 @@ Step 7 applies to every new stack, step 8 to every service with a hostname. Do t
 ## Authentik is LAN and tailnet only
 
 The `authentik` router skips every request that came through the Cloudflare tunnel (it carries `Cf-Ray`), so
-`au.$DOMAIN` answers 404 from the internet. Local clients reach it through its own Technitium zone; `pvehost`,
+`au.$DOMAIN` answers 404 from the internet. This assumes the tunnel is the only public way in: a port forward,
+Tailscale Funnel or second proxy to Traefik would expose it again. Local clients reach it through its own Technitium zone; `pvehost`,
 which resolves through 1.1.1.1, has it in `/etc/hosts`. Consequence: signing in to Proxmox or Immich with
 authentik needs the LAN or the tailnet. Sessions that are already signed in, and Immich's own password login
 (`/auth/login?autoLaunch=0`), work from anywhere.

@@ -50,7 +50,8 @@ services:
     labels:
       - "traefik.enable=true"
       # LAN and tailnet only. Cloudflare adds these two headers to every request that comes through the
-      # tunnel, so public requests match no router (404). Local clients get Traefik's address from
+      # tunnel, so public requests match no router (404). This holds only while the tunnel is the
+      # one public way in: a port forward or Tailscale Funnel to Traefik would expose authentik again. Local clients get Traefik's address from
       # Technitium (pvehost from its /etc/hosts: ops/requests/2026-12-30-authentik-local-dns.sh).
       - "traefik.http.routers.authentik.rule=Host(`au.${DOMAIN}`) && !HeaderRegexp(`Cf-Ray`, `.+`) && !HeaderRegexp(`Cf-Connecting-Ip`, `.+`)"
       - "traefik.http.routers.authentik.entrypoints=websecure"
