@@ -58,7 +58,7 @@ services:
     logging: *default-logging
 
   windmill_server:
-    image: ghcr.io/windmill-labs/windmill:1.884.1@sha256:8e190deeb36a39aa6b25bca7dbe2c033d1c6069c077bdd569b52bec635123ff2
+    image: ghcr.io/windmill-labs/windmill:1.927.1@sha256:53ad317479c85cd103937b7349d8b3f70107fb80b61d749026d95a7422c98183
     restart: unless-stopped
     expose:
       - 8000
@@ -81,7 +81,7 @@ services:
     logging: *default-logging
 
   windmill_worker:
-    image: ghcr.io/windmill-labs/windmill:1.884.1@sha256:8e190deeb36a39aa6b25bca7dbe2c033d1c6069c077bdd569b52bec635123ff2
+    image: ghcr.io/windmill-labs/windmill:1.927.1@sha256:53ad317479c85cd103937b7349d8b3f70107fb80b61d749026d95a7422c98183
     deploy:
       replicas: 2
       resources:
@@ -111,7 +111,7 @@ services:
 
   # Native jobs (HTTP, Postgres queries, ...) run in-process: cheap, no isolation (upstream).
   windmill_worker_native:
-    image: ghcr.io/windmill-labs/windmill:1.884.1@sha256:8e190deeb36a39aa6b25bca7dbe2c033d1c6069c077bdd569b52bec635123ff2
+    image: ghcr.io/windmill-labs/windmill:1.927.1@sha256:53ad317479c85cd103937b7349d8b3f70107fb80b61d749026d95a7422c98183
     deploy:
       replicas: 1
       resources:
@@ -135,7 +135,7 @@ services:
   # LSP (editor code intelligence) and debugger; multiplayer is Enterprise only. Upstream runs :latest;
   # pinned here to the server's release (same version, Renovate group).
   windmill_extra:
-    image: ghcr.io/windmill-labs/windmill-extra:1.884.1@sha256:18ee27b5edb0c4694291d9637820c726d869e926c58531d0b449af77dd4b7ba4
+    image: ghcr.io/windmill-labs/windmill-extra:1.927.1@sha256:1cd5327b3d745d0b4d9250f2b4c5c8aee33efa30f391bbc91659fb2a4c3d50fa
     restart: unless-stopped
     expose:
       - 3000
